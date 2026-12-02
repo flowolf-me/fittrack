@@ -46,7 +46,7 @@ const MOODWORD = { 1: 'Sehr schlecht', 2: 'Sehr schwer', 3: 'Schlecht', 4: 'Eher
 
 // ---------- Zustand ----------
 let S = null;          // entschlüsselte Daten (null = gesperrt)
-let KEY = null, SALT = null, lastBlob = null;
+let KEY = null, lastBlob = null;
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const newExercise = (name, targetSets = 3, repMin = 8, repMax = 12, inc = 2.5, group = '') =>
   ({ id: uid(), name, targetSets, repMin, repMax, inc, rest: 0, group, createdAt: Date.now() });
@@ -78,28 +78,85 @@ async function deriveKey(pw, salt) {
   const base = await crypto.subtle.importKey('raw', te.encode(pw), 'PBKDF2', false, ['deriveKey']);
   return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 310000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 }
-async function encryptStr(str, key = KEY, salt = SALT) {
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, te.encode(str));
-  return { v: 2, app: 'FitTrack', salt, iv: b64(iv), ct: b64(ct), updated: Date.now() };
+/* Tresor-Prinzip: Die Daten sind mit einem zufälligen Datenschlüssel verschlüsselt.
+   Dieser Schlüssel liegt dreifach "eingepackt" bei: mit deinem Passwort, mit dem
+   Wiederherstellungscode und optional mit Face ID. Jeder davon öffnet die Daten. */
+const rand = n => crypto.getRandomValues(new Uint8Array(n));
+async function aesEnc(key, bytes) { const iv = rand(12); const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, bytes); return { iv: b64(iv), ct: b64(ct) }; }
+async function aesDec(key, box) { return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(box.iv) }, key, unb64(box.ct))); }
+const importAes = raw => crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function genCode() { const r = rand(20); let c = ''; for (let i = 0; i < 20; i++) { c += CODE_CHARS[r[i] % 32]; if (i % 4 === 3 && i < 19) c += '-'; } return c; }
+const normCode = c => String(c).toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/O/g, '0').replace(/I/g, '1');
+let DKRAW = null, WRAP = null;
+async function wrapSecret(secret, saltB64) { return aesEnc(await deriveKey(secret, unb64(saltB64)), DKRAW); }
+async function openWithSecret(secret, saltB64, box) { DKRAW = await aesDec(await deriveKey(secret, unb64(saltB64)), box); KEY = await importAes(DKRAW); }
+async function newVault(pw) {
+  DKRAW = rand(32); KEY = await importAes(DKRAW);
+  const code = genCode();
+  WRAP = { salt: b64(rand(16)), rsalt: b64(rand(16)) };
+  WRAP.pw = await wrapSecret(pw, WRAP.salt);
+  WRAP.rc = await wrapSecret(normCode(code), WRAP.rsalt);
+  return code;
 }
-async function decryptBlob(blob, pw) {
-  const key = await deriveKey(pw, unb64(blob.salt));
-  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(blob.iv) }, key, unb64(blob.ct));
-  return { key, salt: blob.salt, data: JSON.parse(td.decode(pt)) };
+async function setNewPassword(pw) { WRAP = { ...WRAP, salt: b64(rand(16)) }; WRAP.pw = await wrapSecret(pw, WRAP.salt); }
+async function setNewCode() { const code = genCode(); WRAP = { ...WRAP, rsalt: b64(rand(16)) }; WRAP.rc = await wrapSecret(normCode(code), WRAP.rsalt); return code; }
+async function encryptStr(str, key = KEY, wrap = WRAP) {
+  const box = await aesEnc(key, te.encode(str));
+  return { v: 3, app: 'FitTrack', wrap, ...box, updated: Date.now() };
 }
-async function setPassword(pw) {
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  KEY = await deriveKey(pw, salt); SALT = b64(salt);
+async function readData(blob) { return JSON.parse(td.decode(await aesDec(KEY, blob))); }
+// Öffnet einen Datensatz mit Passwort oder Wiederherstellungscode. Gibt {data, via, needsCode} zurück.
+async function openBlob(blob, secret) {
+  if (blob.v === 2) { // alte Version ohne Wiederherstellungscode
+    const k = await deriveKey(secret, unb64(blob.salt));
+    const data = JSON.parse(td.decode(await aesDec(k, blob)));
+    const code = await newVault(secret);
+    return { data, via: 'pw', newCode: code };
+  }
+  const w = blob.wrap;
+  try { await openWithSecret(secret, w.salt, w.pw); WRAP = w; return { data: await readData(blob), via: 'pw' }; }
+  catch (e) {
+    if (normCode(secret).length !== 20) throw e;
+    await openWithSecret(normCode(secret), w.rsalt, w.rc); WRAP = w;
+    return { data: await readData(blob), via: 'code' };
+  }
+}
+// Face ID über WebAuthn (PRF-Erweiterung, ab iOS 18)
+const bioSupported = () => !!(window.PublicKeyCredential && navigator.credentials);
+async function prfOutput(credId, psalt) {
+  const a = await navigator.credentials.get({ publicKey: { challenge: rand(32), allowCredentials: [{ type: 'public-key', id: credId }], userVerification: 'required', timeout: 60000, extensions: { prf: { eval: { first: psalt } } } } });
+  const out = a.getClientExtensionResults().prf?.results?.first;
+  if (!out) throw new Error('PRF');
+  return new Uint8Array(out);
+}
+async function enableBio() {
+  const psalt = rand(32);
+  const cred = await navigator.credentials.create({ publicKey: {
+    challenge: rand(32), rp: { name: 'FitTrack', id: location.hostname }, user: { id: rand(16), name: 'FitTrack', displayName: 'FitTrack' },
+    pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+    authenticatorSelection: { authenticatorAttachment: 'platform', residentKey: 'preferred', userVerification: 'required' }, timeout: 60000,
+    extensions: { prf: { eval: { first: psalt } } } } });
+  const ext = cred.getClientExtensionResults().prf;
+  if (!ext || ext.enabled === false) throw new Error('PRF');
+  let out = ext.results?.first ? new Uint8Array(ext.results.first) : await prfOutput(cred.rawId, psalt);
+  const box = await aesEnc(await importAes(out), DKRAW);
+  WRAP = { ...WRAP, bio: { cred: b64(cred.rawId), psalt: b64(psalt), ...box } };
+}
+async function openWithBio(blob) {
+  const b = blob.wrap.bio;
+  const out = await prfOutput(unb64(b.cred), unb64(b.psalt));
+  DKRAW = await aesDec(await importAes(out), b); KEY = await importAes(DKRAW); WRAP = blob.wrap;
+  return readData(blob);
 }
 
 // ---------- Speichern ----------
 let saveChain = Promise.resolve();
 function persistLocal() {
   if (!S || !KEY) return saveChain;
-  const snap = JSON.stringify(S), key = KEY, salt = SALT;
+  const snap = JSON.stringify(S), key = KEY, wrap = WRAP;
   saveChain = saveChain.then(async () => {
-    lastBlob = await encryptStr(snap, key, salt);
+    lastBlob = await encryptStr(snap, key, wrap);
     try { localStorage.setItem(EKEY, JSON.stringify(lastBlob)); }
     catch (e) { toast('Speichern im Browser fehlgeschlagen'); }
   }).catch(e => console.error(e));
@@ -136,6 +193,7 @@ async function doBackup() {
     if (!r.ok) throw new Error('GitHub antwortet mit Fehler ' + r.status);
     const j = await r.json();
     D.sync.sha = j.content.sha; D.sync.lastOk = Date.now(); D.sync.lastErr = '';
+    if (D.sync.keyFor !== b64(DKRAW).slice(0, 8)) await uploadKeyFile(D);
   } catch (e) {
     D.sync.lastErr = navigator.onLine === false ? 'Offline, wird nachgeholt' : String(e.message || e);
     clearTimeout(backupTimer); backupTimer = setTimeout(doBackup, 60000);
@@ -143,6 +201,22 @@ async function doBackup() {
     backupBusy = false; if (S === D) persistLocal();
     if (S && ['settings', 'home'].includes(route().v) && !$('#modal').innerHTML) render();
   }
+}
+// Notschlüssel im privaten Repo: Damit kommst du mit deinem GitHub-Zugang wieder an die Daten,
+// falls du das App-Passwort vergisst. Er liegt nur im privaten Repo fittrack-backup.
+async function uploadKeyFile(D) {
+  if (!DKRAW) return;
+  const g = await ghFetch('schluessel.json', D.sync.token);
+  const sha = g.ok ? (await g.json()).sha : undefined;
+  const content = b64(te.encode(JSON.stringify({ app: 'FitTrack', info: 'Notschlüssel für "Passwort vergessen". Nicht teilen, Repo privat lassen.', dk: b64(DKRAW), created: new Date().toISOString() }, null, 1)));
+  const r = await ghFetch('schluessel.json', D.sync.token, { method: 'PUT', body: JSON.stringify({ message: 'Notschlüssel', content, ...(sha ? { sha } : {}) }) });
+  if (r.ok) D.sync.keyFor = b64(DKRAW).slice(0, 8);
+}
+async function fetchKeyFile(token) {
+  const r = await ghFetch('schluessel.json', token, {}, true);
+  if (r.status === 401 || r.status === 403 || r.status === 404) throw new Error(r.status === 404 ? 'nokey' : 'token');
+  if (!r.ok) throw new Error('net');
+  return unb64((await r.json()).dk);
 }
 function backupState() {
   if (!S.sync.token) return { ok: false, text: 'Backup nicht eingerichtet' };
@@ -405,13 +479,25 @@ let lockMode = 'unlock';
 function vLock() {
   const hasData = !!localStorage.getItem(EKEY);
   const legacy = !!localStorage.getItem(LEGACY);
+  let bioOk = false; try { bioOk = !!JSON.parse(localStorage.getItem(EKEY))?.wrap?.bio && bioSupported(); } catch (e) { /* egal */ }
   const logo = `<img class="logo" src="icons/icon-192.png" alt="">`;
   if (lockMode === 'restore') {
     return `<div class="lock">${logo}<h1>Backup laden</h1><p>Hol deine Daten aus dem privaten GitHub-Backup auf dieses Gerät.</p>
       <input id="l_token" placeholder="GitHub-Token (github_pat_…)" autocomplete="off" autocapitalize="off" spellcheck="false">
       <input id="l_pw" type="password" placeholder="Dein FitTrack-Passwort" autocomplete="current-password">
+      <div class="alt" style="margin:0 0 10px"><button data-act="lockMode" data-m="forgot">Passwort vergessen?</button></div>
       <div class="err" id="l_err"></div>
       <button class="btn" data-act="doRestore">Wiederherstellen</button>
+      <div class="alt"><button data-act="lockMode" data-m="${hasData ? 'unlock' : 'setup'}">Zurück</button></div></div>`;
+  }
+  if (lockMode === 'forgot') {
+    return `<div class="lock">${logo}<h1>Passwort vergessen?</h1><p>Kein Problem: Mit deinem GitHub-Zugang kommst du wieder an alle Daten und legst ein neues Passwort fest.</p>
+      <input id="l_code" placeholder="GitHub-Token (github_pat_…) oder Wiederherstellungscode" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <input id="l_pw" type="password" placeholder="Neues Passwort (mind. 6 Zeichen)" autocomplete="new-password">
+      <input id="l_pw2" type="password" placeholder="Neues Passwort wiederholen" autocomplete="new-password">
+      <div class="err" id="l_err"></div>
+      <button class="btn" data-act="doForgot">Neues Passwort festlegen</button>
+      <p style="margin-top:14px;font-size:13px">Den alten Token findest du nicht mehr? Leg auf github.com unter Einstellungen → Developer settings → Fine-grained tokens einfach einen neuen an (nur für das Repo „fittrack-backup“, Contents: Read and write).</p>
       <div class="alt"><button data-act="lockMode" data-m="${hasData ? 'unlock' : 'setup'}">Zurück</button></div></div>`;
   }
   if (!hasData) {
@@ -421,14 +507,16 @@ function vLock() {
       <input id="l_pw2" type="password" placeholder="Passwort wiederholen" autocomplete="new-password">
       <div class="err" id="l_err"></div>
       <button class="btn" data-act="doSetup">Passwort festlegen</button>
-      <p style="margin-top:14px;font-size:13px">Merk es dir gut: Ohne Passwort lassen sich die Daten nicht mehr öffnen, auch nicht aus dem Backup.${legacy ? ' Deine bisherigen Einträge werden übernommen.' : ''}</p>
+      <p style="margin-top:14px;font-size:13px">Vergessen ist nicht schlimm: Sobald das GitHub-Backup eingerichtet ist, kommst du mit deinem GitHub-Zugang wieder rein.${legacy ? ' Deine bisherigen Einträge werden übernommen.' : ''}</p>
       <div class="alt"><button data-act="lockMode" data-m="restore">Ich habe schon ein Backup</button></div></div>`;
   }
   return `<div class="lock">${logo}<h1>FitTrack</h1><p>Gesperrt. Gib dein Passwort ein.</p>
     <input id="l_pw" type="password" placeholder="Passwort" autocomplete="current-password" enterkeyhint="go">
     <div class="err" id="l_err"></div>
     <button class="btn" data-act="doUnlock">Entsperren</button>
-    <div class="alt"><button data-act="lockMode" data-m="restore">Daten aus Backup laden</button></div></div>`;
+    ${bioOk ? '<button class="btn grey" style="margin-top:10px" data-act="doBio">Mit Face ID entsperren</button>' : ''}
+    <div class="alt"><button data-act="lockMode" data-m="forgot">Passwort vergessen?</button></div>
+    <div class="alt" style="margin-top:8px"><button data-act="lockMode" data-m="restore">Daten aus Backup laden</button></div></div>`;
 }
 function lockErr(msg) { const e = $('#l_err'); if (e) e.textContent = msg; }
 function afterUnlock() {
@@ -441,7 +529,7 @@ function afterUnlock() {
 function lockNow() {
   clearTimeout(backupTimer);
   if (S?.sync?.token) doBackup();
-  S = null; KEY = null; SALT = null; lockMode = 'unlock';
+  S = null; KEY = null; DKRAW = null; WRAP = null; lockMode = 'unlock';
   closeModal(); render(); updTimer();
 }
 
@@ -812,8 +900,10 @@ function vSettings() {
     foot('Die App speichert nach jeder Änderung automatisch ins private Repo „fittrack-backup“, verschlüsselt mit deinem Passwort. Ohne dein Passwort kann niemand die Daten lesen, auch GitHub nicht. Auf einem neuen Gerät: „Daten aus Backup laden“ auf dem Sperrbildschirm.') +
     sec('Sicherheit') + `<div class="card">
       <div class="row"><button data-act="lock">🔒 Jetzt sperren</button></div>
-      <div class="row"><button data-act="changePw">Passwort ändern</button></div></div>` +
-    foot('Die App sperrt sich automatisch, wenn sie 5 Minuten im Hintergrund war. Jeder kann die Webseite öffnen, aber ohne dein Passwort sieht man nur den Sperrbildschirm. Deine Daten liegen nicht im öffentlichen Repo.') +
+      <div class="row"><button data-act="changePw">Passwort ändern</button></div>
+      ${WRAP?.bio ? '<div class="row"><div class="grow">Face ID ist an</div><button class="red" data-act="bioOff">Ausschalten</button></div>' : bioSupported() ? '<div class="row"><button data-act="bioOn">Face ID zum Entsperren einschalten</button></div>' : ''}
+      <div class="row"><button data-act="newCode">Wiederherstellungscode erstellen (optional)</button></div></div>` +
+    foot(`Passwort vergessen? Auf dem Sperrbildschirm „Passwort vergessen?“ tippen und deinen GitHub-Token eingeben. Dafür liegt ein Notschlüssel in deinem privaten Repo „fittrack-backup“ ${S.sync.keyFor ? '(✓ hinterlegt)' : '(wird beim ersten Backup hinterlegt)'}. Deine Daten sind damit so sicher wie dein GitHub-Konto. Die App sperrt sich nach 5 Minuten im Hintergrund.`) +
     sec('Satzpausen-Timer') + `<div class="card">` + stepper('Standard-Pause', 'settings:defaultRest', mmss(s.defaultRest)) +
       toggle('sound', 'Ton am Ende der Pause') + toggle('wakeLock', 'Bildschirm im Training anlassen') + `</div>` +
     foot('Eine Web-App kann bei gesperrtem iPhone keinen Ton abspielen und keine Musik pausieren, deshalb bleibt der Bildschirm im Training an.') +
@@ -828,7 +918,7 @@ function vSettings() {
       <div class="row"><button data-act="export">Verschlüsselte Sicherung als Datei</button></div>
       <div class="row"><button data-act="import">Sicherung aus Datei laden</button><input type="file" id="importFile" accept="application/json,.json" hidden></div>
       <div class="row"><button class="red" data-act="wipe">Alle Daten auf diesem Gerät löschen</button></div></div>` +
-    `<div class="foot" style="text-align:center;margin-top:24px">FitTrack Web · Version 2.0</div>`;
+    `<div class="foot" style="text-align:center;margin-top:24px">FitTrack Web · Version 3.0</div>`;
 }
 
 // ---------- Modals ----------
@@ -896,6 +986,19 @@ function openRunLog() {
     ${sec('Wie lief\'s?')}<div class="pill-row" id="r_feel">${opt('feel', 'easy', '😎', 'leicht')}${opt('feel', 'ok', '🙂', 'passend')}${opt('feel', 'hard', '😮‍💨', 'zu schwer')}</div>
     ${sec('Und das Knie?')}<div class="pill-row" id="r_knee">${opt('knee', 'ok', '👍', 'alles gut')}${opt('knee', 'twinge', '🤏', 'gezwickt')}${opt('knee', 'pain', '🩹', 'Schmerzen')}</div>
     <div style="margin-top:20px"><button class="btn" data-act="saveRun">Speichern</button></div>`);
+}
+function showCode(code, first) {
+  modalState = { type: 'code', code };
+  openModal(`<div class="actions" style="padding-top:20px"><div style="font-size:40px;text-align:center">🔑</div><h3 style="color:var(--text);font-size:20px;font-weight:700">Dein Wiederherstellungscode</h3>
+    <div class="card" style="padding:18px;text-align:center;font:700 22px ui-monospace,Menlo,monospace;letter-spacing:1px;word-break:break-all;user-select:all">${code}</div>
+    <div class="foot" style="margin:0">Falls du dein Passwort vergisst, kommst du mit diesem Code wieder an alle Daten, auch im Backup. Speicher ihn sicher, zum Beispiel in der Passwörter-App oder auf Papier. Wer den Code hat, kann deine Daten öffnen.${first ? ' Er wird nur jetzt angezeigt.' : ''}</div>
+    <button class="btn grey" data-act="copyCode">Code kopieren</button><button class="btn" data-act="codeDone">Ich habe ihn sicher gespeichert</button></div>`);
+}
+function openSetPw() {
+  modalState = { type: 'setpw' };
+  openModal(`<div class="bar"><span></span><b>Neues Passwort festlegen</b><span></span></div>
+    <div class="lock" style="min-height:0;padding:8px 0"><p>Du hast mit dem Wiederherstellungscode entsperrt. Leg jetzt ein neues Passwort fest.</p><input id="p_new" type="password" placeholder="Neues Passwort (mind. 6 Zeichen)"><input id="p_new2" type="password" placeholder="Neues Passwort wiederholen">
+    <div class="err" id="l_err"></div><button class="btn" data-act="doSetPw">Speichern</button></div>`);
 }
 function openChangePw() {
   modalState = { type: 'pw' };
@@ -996,7 +1099,7 @@ const ACT = {
     if (pw !== pw2) return lockErr('Die beiden Passwörter sind nicht gleich.');
     lockErr('Einen Moment …');
     let legacy = null; try { legacy = JSON.parse(localStorage.getItem(LEGACY)); } catch (e) { /* egal */ }
-    await setPassword(pw);
+    const code = await newVault(pw);
     S = normalize(legacy && legacy.exercises ? { ...blank(), ...legacy } : blank());
     await persistLocal();
     if (legacy) localStorage.removeItem(LEGACY);
@@ -1005,37 +1108,99 @@ const ACT = {
   async doUnlock() {
     const pw = $('#l_pw').value; if (!pw) return;
     lockErr('Einen Moment …');
+    let res;
+    try { res = await openBlob(JSON.parse(localStorage.getItem(EKEY)), pw); }
+    catch (e) { lockErr('Falsches Passwort.'); $('#l_pw').select(); return; }
+    S = normalize(res.data);
+    if (res.newCode || res.via === 'code') { await persistLocal(); scheduleBackup(2000); }
+    afterUnlock();
+    if (res.via === 'code') openSetPw();
+  },
+  async doBio() {
+    lockErr('');
+    try { S = normalize(await openWithBio(JSON.parse(localStorage.getItem(EKEY)))); afterUnlock(); }
+    catch (e) { lockErr('Face ID hat nicht geklappt. Bitte Passwort eingeben.'); }
+  },
+  async doForgot() {
+    const secret = $('#l_code').value.trim(), pw = $('#l_pw').value, pw2 = $('#l_pw2').value;
+    if (!secret) return lockErr('Bitte GitHub-Token oder Code eingeben.');
+    if (pw.length < 6) return lockErr('Neues Passwort: mindestens 6 Zeichen.');
+    if (pw !== pw2) return lockErr('Die neuen Passwörter sind nicht gleich.');
+    lockErr('Einen Moment …');
+    const isToken = /^(github_pat_|ghp_)/.test(secret);
+    let blob = null; try { blob = JSON.parse(localStorage.getItem(EKEY)); } catch (e) { /* egal */ }
     try {
-      const blob = JSON.parse(localStorage.getItem(EKEY));
-      const r = await decryptBlob(blob, pw);
-      KEY = r.key; SALT = r.salt; lastBlob = blob; S = normalize(r.data);
-      afterUnlock();
-    } catch (e) { lockErr('Falsches Passwort.'); $('#l_pw').select(); }
+      if (isToken) {
+        let dk;
+        try { dk = await fetchKeyFile(secret); }
+        catch (e) { return lockErr(e.message === 'nokey' ? 'Im Backup-Repo liegt noch kein Notschlüssel. Ohne Passwort geht es leider nicht.' : e.message === 'token' ? 'Der Token passt nicht zum Backup-Repo.' : 'Keine Verbindung zu GitHub.'); }
+        if (!blob || blob.v !== 3) {
+          const r = await ghFetch('backup.json', secret, {}, true);
+          if (!r.ok) return lockErr('Kein Backup gefunden.');
+          blob = await r.json();
+        }
+        DKRAW = dk; KEY = await importAes(dk); WRAP = blob.wrap;
+        try { S = normalize(await readData(blob)); }
+        catch (e) {
+          const r = await ghFetch('backup.json', secret, {}, true);  // lokale Daten passen nicht: Backup nehmen
+          if (!r.ok) return lockErr('Der Notschlüssel passt nicht zu den Daten.');
+          blob = await r.json(); WRAP = blob.wrap;
+          try { S = normalize(await readData(blob)); } catch (e2) { return lockErr('Der Notschlüssel passt nicht zu den Daten.'); }
+        }
+        S.sync.token = secret;
+      } else {
+        if (!blob || blob.v !== 3) return lockErr('Auf diesem Gerät sind keine Daten. Nimm den GitHub-Token.');
+        try { await openWithSecret(normCode(secret), blob.wrap.rsalt, blob.wrap.rc); WRAP = blob.wrap; S = normalize(await readData(blob)); }
+        catch (e) { return lockErr('Der Wiederherstellungscode stimmt nicht.'); }
+      }
+    } catch (e) { return lockErr('Das hat nicht geklappt: ' + e.message); }
+    await setNewPassword(pw); await persistLocal(); scheduleBackup(1500);
+    afterUnlock(); toast('Neues Passwort gesetzt ✓');
   },
   async doRestore() {
     const token = $('#l_token').value.trim(), pw = $('#l_pw').value;
-    if (!token || !pw) return lockErr('Bitte Token und Passwort eingeben.');
+    if (!token || !pw) return lockErr('Bitte Token und Passwort (oder Code) eingeben.');
     lockErr('Lade Backup …');
+    let blob;
     try {
       const r = await ghFetch('backup.json', token, {}, true);
       if (r.status === 401 || r.status === 403) return lockErr('Der Token passt nicht.');
       if (r.status === 404) return lockErr('Noch kein Backup vorhanden.');
       if (!r.ok) return lockErr('GitHub-Fehler ' + r.status);
-      const blob = await r.json();
-      let res; try { res = await decryptBlob(blob, pw); } catch (e) { return lockErr('Falsches Passwort für dieses Backup.'); }
-      KEY = res.key; SALT = res.salt; S = normalize(res.data); S.sync.token = token; S.sync.sha = undefined;
-      await persistLocal(); afterUnlock(); toast('Backup geladen ✓');
-    } catch (e) { lockErr('Keine Verbindung zu GitHub.'); }
+      blob = await r.json();
+    } catch (e) { return lockErr('Keine Verbindung zu GitHub.'); }
+    let res; try { res = await openBlob(blob, pw); } catch (e) { return lockErr('Passwort oder Code passt nicht zu diesem Backup.'); }
+    S = normalize(res.data); S.sync.token = token; S.sync.sha = undefined;
+    await persistLocal(); afterUnlock(); toast('Backup geladen ✓');
+    if (res.via === 'code') openSetPw();
   },
   lock() { lockNow(); },
   changePw() { openChangePw(); },
   async doChangePw() {
     const o = $('#p_old').value, n = $('#p_new').value, n2 = $('#p_new2').value;
-    try { await decryptBlob(lastBlob || JSON.parse(localStorage.getItem(EKEY)), o); } catch (e) { return lockErr('Aktuelles Passwort stimmt nicht.'); }
+    try { await aesDec(await deriveKey(o, unb64(WRAP.salt)), WRAP.pw); } catch (e) { return lockErr('Aktuelles Passwort stimmt nicht.'); }
     if (n.length < 6) return lockErr('Neues Passwort: mindestens 6 Zeichen.');
     if (n !== n2) return lockErr('Die neuen Passwörter sind nicht gleich.');
-    await setPassword(n); closeModal(); save(); scheduleBackup(500); toast('Passwort geändert ✓'); render();
+    await setNewPassword(n); closeModal(); save(); scheduleBackup(500); toast('Passwort geändert ✓'); render();
   },
+  async doSetPw() {
+    const n = $('#p_new').value, n2 = $('#p_new2').value;
+    if (n.length < 6) return lockErr('Mindestens 6 Zeichen.');
+    if (n !== n2) return lockErr('Die Passwörter sind nicht gleich.');
+    await setNewPassword(n); closeModal(); save(); scheduleBackup(500); toast('Neues Passwort gesetzt ✓');
+  },
+  async newCode() {
+    if (!confirm('Neuen Wiederherstellungscode erstellen? Der alte funktioniert danach nicht mehr.')) return;
+    const code = await setNewCode(); save(); scheduleBackup(500); showCode(code, false);
+  },
+  copyCode() { navigator.clipboard?.writeText(modalState.code).then(() => toast('Kopiert ✓'), () => toast('Bitte abschreiben')); },
+  codeDone() { closeModal(); render(); },
+  async bioOn() {
+    if (!bioSupported()) return toast('Face ID geht in diesem Browser nicht.');
+    try { await enableBio(); save(); render(); toast('Face ID aktiviert ✓'); }
+    catch (e) { toast(String(e.message) === 'PRF' ? 'Dein iPhone unterstützt das hier noch nicht (ab iOS 18).' : 'Face ID wurde abgebrochen.'); }
+  },
+  bioOff() { const w = { ...WRAP }; delete w.bio; WRAP = w; save(); render(); toast('Face ID deaktiviert'); },
   // Backup
   async saveToken() {
     const token = $('#s_token').value.trim();
@@ -1171,7 +1336,7 @@ const ACT = {
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
   if (el) { e.preventDefault(); if (!el.disabled && ACT[el.dataset.act]) ACT[el.dataset.act](el); return; }
-  if (e.target.id === 'modal') closeModal();
+  if (e.target.id === 'modal' && !['code', 'setpw'].includes(modalState?.type)) closeModal();
 });
 document.addEventListener('input', e => {
   const t = e.target;
@@ -1196,8 +1361,8 @@ document.addEventListener('change', async e => {
       const blob = JSON.parse(await t.files[0].text());
       if (!blob.ct) throw new Error();
       const pw = prompt('Passwort, mit dem diese Sicherung erstellt wurde:'); if (!pw) return;
-      let res; try { res = await decryptBlob(blob, pw); } catch (err) { alert('Falsches Passwort für diese Datei.'); return; }
-      if (!confirm('Sicherung laden? Deine aktuellen Daten auf diesem Gerät werden ersetzt.')) return;
+      if (!confirm('Sicherung laden? Deine aktuellen Daten auf diesem Gerät werden ersetzt. Danach gilt das Passwort dieser Sicherung.')) return;
+      let res; try { res = await openBlob(blob, pw); } catch (err) { alert('Falsches Passwort für diese Datei.'); return; }
       const token = S.sync.token; S = normalize(res.data); if (token) S.sync.token = token;
       save(); alert('Sicherung geladen ✓'); render();
     } catch (err) { alert('Diese Datei ist keine gültige FitTrack-Sicherung.'); }
@@ -1208,7 +1373,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.id === 'l_pw' && !S) { const b = $('.lock .btn'); if (b) ACT[b.dataset.act](b); }
   if (e.key === 'Enter' && e.target.id === 'newEx') ACT.addEx();
   if (e.key === 'Enter' && e.target.id === 'pickSearch' && modalState.q.trim()) { const first = $('#pickList [data-act]'); if (first) ACT[first.dataset.act](first); }
-  if (e.key === 'Escape' && modalState) closeModal();
+  if (e.key === 'Escape' && modalState && !['code', 'setpw'].includes(modalState.type)) closeModal();
 });
 
 // ---------- Start ----------
