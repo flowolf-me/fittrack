@@ -752,11 +752,53 @@ function vHistory(id) {
   let h = pageHead(dateShort(w.date), { back: ['#training', 'Training'], small: true });
   h += `<div class="sub" style="margin:-6px 0 0 2px">${w.type ? TYPES[w.type].name + ' · ' : ''}${workoutSummary(w)}</div>`;
   if (w.endDate) h += `<div class="sub" style="margin:2px 0 0 2px">${timeStr(w.date)}–${timeStr(w.endDate)} Uhr${(() => { const b = S.body.find(x => x.weight && dayKey(x.date) === dayKey(w.date)); return b ? ` · ⚖️ ${fmt(b.weight)} kg` : ''; })()}</div>`;
+  h += timeAnalysis(w);
   if (!groups.length) h += `<div class="card" style="margin-top:16px"><div class="row muted">Keine Sätze gespeichert.</div></div>`;
   for (const g of groups) h += sec(esc(exById(g.exId)?.name || 'Gelöschte Übung')) + `<div class="card">` +
     (() => { let n = 0; return g.sets.map(s => `<div class="row ${s.drop ? 'drop' : ''}"><div class="grow muted">${s.drop ? '↘︎ Dropsatz' : 'Satz ' + (++n)}</div><span class="num">${kg(s.weight)} × ${s.reps}</span></div>`).join(''); })() + `</div>`;
   h += `<div style="margin-top:22px"><a class="btn" href="#edit/${w.id}">✏️ Training bearbeiten</a></div>`;
   h += `<div style="margin-top:10px"><button class="btn danger" data-act="delWorkout" data-id="${w.id}">Training löschen</button></div>`;
+  return h;
+}
+// Zeitanalyse: jeder Satz hat einen Zeitstempel (Moment des Speicherns = Ende des Satzes)
+function timeAnalysis(w) {
+  const sets = workoutSets(w).sort((a, b) => a.date - b.date);
+  if (!sets.length || !w.endDate) return '';
+  const mins = ms => durTxt(ms);
+  const first = sets[0].date, last = sets[sets.length - 1].date;
+  const lead = first - w.date, tail = w.endDate - last, work = last - first, total = w.endDate - w.date;
+  const gaps = [];
+  for (let i = 1; i < sets.length; i++) gaps.push({ ms: sets[i].date - sets[i - 1].date, a: sets[i - 1], b: sets[i], switchEx: sets[i].exId !== sets[i - 1].exId });
+  const inEx = gaps.filter(g => !g.switchEx && !g.b.drop), sw = gaps.filter(g => g.switchEx);
+  const avg = arr => arr.length ? arr.reduce((x, g) => x + g.ms, 0) / arr.length : 0;
+  const secTxt = ms => { const sec = Math.round(ms / 1000); return sec < 90 ? `${sec} s` : `${Math.floor(sec / 60)}:${pad2(sec % 60)} min`; };
+  // Blöcke je Übung in Reihenfolge
+  const blocks = [];
+  sets.forEach((x, i) => { const b = blocks[blocks.length - 1]; if (b && b.exId === x.exId) { b.end = x.date; b.n += x.drop ? 0 : 1; } else blocks.push({ exId: x.exId, start: i ? sets[i - 1].date : first, end: x.date, n: x.drop ? 0 : 1 }); });
+  const palette = ['var(--accent)', 'var(--green)', 'var(--orange)', 'var(--indigo)', 'var(--red)', 'var(--brown)'];
+  const pct = ms => Math.max(0, ms / total * 100);
+  let bar = `<div class="tl">`;
+  bar += `<span style="width:${pct(lead)}%;background:var(--fill)" title="Vor dem 1. Satz"></span>`;
+  blocks.forEach((b, i) => { bar += `<span style="width:${pct(b.end - b.start)}%;background:${palette[i % palette.length]}"></span>`; });
+  bar += `<span style="width:${pct(tail)}%;background:var(--fill)" title="Nach dem letzten Satz"></span></div>`;
+  let h = sec('Zeitanalyse') + `<div class="card"><div class="row" style="display:block">${bar}<div class="sub" style="margin-top:6px">Grau: vor dem ersten und nach dem letzten Satz</div></div>`;
+  h += `<div class="row"><div class="grow">Vor dem 1. Satz</div><span class="num ${lead > 15 * 60000 ? 'orange' : ''}">${mins(lead)}</span></div>`;
+  h += `<div class="row"><div class="grow">1. bis letzter Satz</div><span class="num">${mins(work)}</span></div>`;
+  h += `<div class="row"><div class="grow">Nach dem letzten Satz bis „Beenden“</div><span class="num ${tail > 15 * 60000 ? 'orange' : ''}">${mins(tail)}</span></div>`;
+  if (inEx.length) h += `<div class="row"><div class="grow">Ø Abstand zwischen Sätzen <span class="sub">(Satz + Pause)</span></div><span class="num">${secTxt(avg(inEx))}</span></div>`;
+  if (sw.length) h += `<div class="row"><div class="grow">Ø Übungswechsel</div><span class="num">${secTxt(avg(sw))}</span></div>`;
+  h += `</div>`;
+  h += sec('Zeit pro Übung (inkl. Wechsel davor)') + `<div class="card">` + blocks.map((b, i) => `<div class="row"><span class="dot" style="background:${palette[i % palette.length]}"></span><div class="grow">${esc(exById(b.exId)?.name || 'Übung')} <span class="sub">${b.n} Sätze · ${timeStr(b.start)}–${timeStr(b.end)}</span></div><span class="num">${mins(b.end - b.start)}</span></div>`).join('') + `</div>`;
+  const longest = [...gaps].sort((a, b) => b.ms - a.ms).slice(0, 3).filter(g => g.ms > 4 * 60000);
+  if (longest.length) h += sec('Längste Lücken') + `<div class="card">` + longest.map(g => `<div class="row"><div class="grow">${timeStr(g.a.date)}–${timeStr(g.b.date)} <span class="sub">${esc(exById(g.a.exId)?.name || '')}${g.switchEx ? ' → ' + esc(exById(g.b.exId)?.name || '') : ''}</span></div><span class="num orange">${mins(g.ms)}</span></div>`).join('') + `</div>`;
+  const tips = [];
+  if (tail > 15 * 60000) tips.push(`Nach dem letzten Satz lief die Uhr noch ${mins(tail)}. Vermutlich wurde „Beenden“ erst später gedrückt. Du kannst das Ende unter „Training bearbeiten“ korrigieren.`);
+  if (lead > 15 * 60000) tips.push(`Bis zum ersten Satz vergingen ${mins(lead)}. Aufwärmen ist gut, aber 10–15 Min. reichen meist.`);
+  const plan = S.settings.defaultRest * 1000 + 60000;
+  if (inEx.length >= 3 && avg(inEx) > plan * 1.4) tips.push(`Zwischen zwei Sätzen derselben Übung vergehen im Schnitt ${secTxt(avg(inEx))}. Mit ${mmss(S.settings.defaultRest)} Pause und ca. 1 Min. für den Satz wären es eher ${secTxt(plan)}. Die Pausen sind also länger, als es sich anfühlt.`);
+  if (sw.length >= 2 && avg(sw) > 6 * 60000) tips.push(`Übungswechsel dauern im Schnitt ${secTxt(avg(sw))} (Gerät wechseln, Gewichte, Warten). Hier steckt oft viel Zeit.`);
+  if (tips.length) h += `<div class="card" style="margin-top:12px">${tips.map(t => tipRow('💡', esc(t))).join('')}</div>`;
+  h += foot('Gemessen wird der Moment, in dem du einen Satz speicherst. Ein Abstand ist also Satz plus Pause. Satz direkt nach dem Ausführen speichern, dann ist die Analyse am genauesten.');
   return h;
 }
 function vEditWorkout(id) {
@@ -1100,7 +1142,7 @@ function vSettings() {
       <div class="row"><button data-act="export">Verschlüsselte Sicherung als Datei</button></div>
       <div class="row"><button data-act="import">Sicherung aus Datei laden</button><input type="file" id="importFile" accept="application/json,.json" hidden></div>
       <div class="row"><button class="red" data-act="wipe">Alle Daten auf diesem Gerät löschen</button></div></div>` +
-    `<div class="foot" style="text-align:center;margin-top:24px">FitTrack Web · Version 3.6</div>`;
+    `<div class="foot" style="text-align:center;margin-top:24px">FitTrack Web · Version 3.7</div>`;
 }
 
 // ---------- Modals ----------
