@@ -16,10 +16,13 @@
 html, body { margin: 0; background: var(--bg); color: var(--text); }
 body {
   font: 17px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
-  padding-bottom: calc(70px + env(safe-area-inset-bottom));
   -webkit-text-size-adjust: 100%;
 }
-#app { max-width: 640px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 8px) 16px 24px; }
+/* App-Rahmen: nur #app scrollt, die Tab-Leiste ist ein normales Element darunter (kein position:fixed, das auf iOS beim Scrollen hängen bleibt) */
+html, body { height: 100%; overflow: hidden; }
+body { display: flex; flex-direction: column; height: 100dvh; }
+#app { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; box-sizing: border-box; width: 100%;
+  padding: calc(env(safe-area-inset-top) + 8px) max(16px, calc((100% - 608px) / 2)) 24px; }
 a { color: var(--accent); text-decoration: none; }
 button { font: inherit; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; }
 button:disabled { opacity: .4; cursor: default; }
@@ -92,7 +95,7 @@ h1.small { font-size: 22px; }
 .toggle input:checked + span::before { transform: translateX(20px); }
 
 #tabbar {
-  position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-around;
+  position: relative; flex: none; display: flex; justify-content: space-around;
   background: var(--tab); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
   border-top: .5px solid var(--line); padding: 6px 0 calc(4px + env(safe-area-inset-bottom)); z-index: 10;
 }
@@ -179,7 +182,7 @@ textarea.area { width: 100%; min-height: 90px; border: 0; background: transparen
 .opt { flex: 1; min-width: 90px; background: var(--fill); color: var(--text); border-radius: 12px; padding: 12px 8px; text-align: center; font-size: 15px; }
 .opt.on { background: var(--accent); color: #fff; }
 .opt .e { display: block; font-size: 24px; }
-.lock { min-height: 100vh; display: flex; flex-direction: column; justify-content: center; padding: 24px 4px; max-width: 420px; margin: 0 auto; }
+.lock { min-height: 100%; display: flex; flex-direction: column; justify-content: center; padding: 24px 4px; max-width: 420px; margin: 0 auto; }
 .lock .logo { width: 76px; height: 76px; border-radius: 20px; margin: 0 auto 14px; display: block; box-shadow: 0 6px 20px rgba(232,52,72,.35); }
 .lock h1 { text-align: center; }
 .lock p { text-align: center; color: var(--muted); margin: 0 0 18px; }
@@ -191,3 +194,24 @@ textarea.area { width: 100%; min-height: 90px; border: 0; background: transparen
 select.field { width: auto; text-align: left; -webkit-appearance: none; appearance: none; padding-right: 24px; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 12px) 55%, calc(100% - 7px) 55%; background-size: 5px 5px; background-repeat: no-repeat; background-color: var(--fill); }
 .typechip { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 8px; background: var(--fill); color: var(--muted); margin-left: 6px; vertical-align: 2px; }
 .warnline { font-size: 13px; color: var(--orange); }
+
+/* v3.1: Kalender im Tagebuch, Knie-Stabi, Körper */
+.cal-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px 6px; font-size: 18px; }
+.cal-head a, .cal-head .nav-off { font-size: 26px; padding: 0 12px; line-height: 1; }
+.cal-head .nav-off { color: var(--fill); }
+.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; padding: 6px 12px 10px; }
+.cal .wd { font-size: 12px; color: var(--muted); text-align: center; font-weight: 600; }
+.cal .day { aspect-ratio: 1 / 1; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 15px; background: var(--fill); color: var(--text); font-variant-numeric: tabular-nums; }
+.cal .day.has { color: #fff; font-weight: 700; box-shadow: 0 2px 6px rgba(0,0,0,.15); }
+.cal .day.today { outline: 2px solid var(--text); outline-offset: 2px; }
+.cal .day.fut { opacity: .35; }
+.cal-legend { display: flex; align-items: center; gap: 8px; padding: 0 16px 4px; font-size: 12px; color: var(--muted); }
+.cal-legend .grad { flex: 1; height: 8px; border-radius: 4px; background: linear-gradient(90deg, hsl(262 36% 58%), hsl(310 45% 57%), hsl(345 55% 56%), hsl(15 65% 55%), hsl(38 76% 54%)); }
+.dentry { align-items: flex-start; }
+.mbox { width: 44px; height: 44px; border-radius: 12px; color: #fff; font-weight: 800; font-size: 20px; display: flex; align-items: center; justify-content: center; flex: none; }
+.clamp { font-size: 15px; color: var(--text); margin-top: 3px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.stabi .chk { width: 26px; height: 26px; border-radius: 13px; border: 2px solid var(--fill); color: transparent; display: flex; align-items: center; justify-content: center; font-weight: 800; flex: none; margin-top: 1px; }
+.stabi.on .chk { background: var(--green); border-color: var(--green); color: #fff; }
+.stabi.on b { text-decoration: line-through; color: var(--muted) !important; }
+details.card > summary::-webkit-details-marker { display: none; }
+details.card[open] > summary::after { transform: rotate(90deg); }

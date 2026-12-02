@@ -42,6 +42,24 @@ const STAGES = [
 const EMO_POS = ['Freude', 'Ruhe', 'Zufriedenheit', 'Dankbarkeit', 'Stolz', 'Hoffnung', 'Verbundenheit', 'Neugier'];
 const EMO_NEG = ['Traurigkeit', 'Angst', 'Anspannung', 'Ärger', 'Scham', 'Schuld', 'Einsamkeit', 'Erschöpfung', 'Überforderung', 'Leere'];
 const ACTS = ['Bewegung', 'Draußen', 'Freunde/Familie', 'Arbeit/Ausbildung', 'Hobby', 'Entspannung', 'Haushalt', 'Gutes Essen', 'Therapie', 'Viel Bildschirm', 'Alkohol'];
+const STRETCH = [
+  ['Wade', 'Hände an die Wand, hinteres Bein gestreckt, Ferse bleibt am Boden.', '2 × 30 s je Seite'],
+  ['Oberschenkel vorne', 'Im Stehen den Fuß zum Po ziehen. Knie zeigt nach unten, Hüfte leicht nach vorne.', '2 × 30 s je Seite'],
+  ['Oberschenkel hinten', 'Ferse auf eine Stufe oder Bank, Bein gestreckt, mit geradem Rücken nach vorne neigen.', '2 × 30 s je Seite'],
+  ['Hüftbeuger', 'Tiefer Ausfallschritt, hinteres Knie am Boden, Becken sanft nach vorne schieben.', '2 × 30 s je Seite'],
+  ['Gesäß', 'Auf dem Rücken liegen, Knöchel aufs andere Knie legen und das Bein zur Brust ziehen.', '2 × 30 s je Seite'],
+  ['Oberschenkel außen', 'Im Stehen die Beine überkreuzen, Hüfte zur Seite schieben, Arm über den Kopf.', '30 s je Seite'],
+];
+const STABI = [
+  ['Muschel (Clamshell)', 'Seitlich liegen, Knie gebeugt, Füße zusammen. Oberes Knie öffnen, das Becken bleibt ruhig. Schwerer mit Miniband über den Knien.', '3 × 15 je Seite'],
+  ['Beinheben seitlich', 'Seitlich liegen, oberes Bein gestreckt und leicht nach hinten. Langsam heben und senken, Fußspitze zeigt nach vorne.', '3 × 12 je Seite'],
+  ['Glute Bridge', 'Rückenlage, Füße hüftbreit. Po heben, bis Knie, Hüfte und Schultern eine Linie bilden, 2 s halten. Schwerer: einbeinig.', '3 × 12'],
+  ['Wandsitzen', 'Rücken an die Wand und so tief rutschen, wie es ohne Schmerz geht (höchstens 90°). Knie über den Füßen, nicht nach innen.', '3 × 30–45 s'],
+  ['Step-down', 'Auf eine Stufe stellen, das andere Bein langsam nach unten tippen. Das Knie bleibt über dem zweiten Zeh und knickt nicht nach innen.', '3 × 10 je Seite'],
+  ['Monster Walk', 'Miniband um die Knöchel oder über den Knien, leicht in die Hocke gehen und seitlich laufen.', '3 × 10 Schritte je Richtung'],
+  ['Einbeinstand', 'Auf einem Bein stehen, Knie leicht gebeugt. Schwerer: Augen zu oder auf einem Kissen.', '3 × 30 s je Seite'],
+];
+const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 const MOODWORD = { 1: 'Sehr schlecht', 2: 'Sehr schwer', 3: 'Schlecht', 4: 'Eher schlecht', 5: 'Mittel', 6: 'Ganz okay', 7: 'Gut', 8: 'Richtig gut', 9: 'Sehr gut', 10: 'Hervorragend' };
 
 // ---------- Zustand ----------
@@ -52,12 +70,12 @@ const newExercise = (name, targetSets = 3, repMin = 8, repMax = 12, inc = 2.5, g
   ({ id: uid(), name, targetSets, repMin, repMax, inc, rest: 0, group, createdAt: Date.now() });
 
 function blank() {
-  return { v: 2, exercises: [], workouts: [], sets: [], food: [], sleep: [], diary: {}, topics: [], runs: [],
+  return { v: 2, exercises: [], workouts: [], sets: [], food: [], sleep: [], diary: {}, topics: [], runs: [], body: [], stabi: [],
     run: { stage: 0 }, settings: { ...DEF }, timer: null, sync: {}, importDone: false };
 }
 function normalize(d) {
   d.settings = { ...DEF, ...(d.settings || {}) };
-  for (const k of ['exercises', 'workouts', 'sets', 'food', 'sleep', 'topics', 'runs']) d[k] = d[k] || [];
+  for (const k of ['exercises', 'workouts', 'sets', 'food', 'sleep', 'topics', 'runs', 'body', 'stabi']) d[k] = d[k] || [];
   d.diary = d.diary || {}; d.run = d.run || { stage: 0 }; d.sync = d.sync || {};
   d.workouts.forEach(w => { w.exIds = w.exIds || []; });
   // Standard-Übungen ergänzen und Gruppen setzen
@@ -199,7 +217,8 @@ async function doBackup() {
     clearTimeout(backupTimer); backupTimer = setTimeout(doBackup, 60000);
   } finally {
     backupBusy = false; if (S === D) persistLocal();
-    if (S && ['settings', 'home'].includes(route().v) && !$('#modal').innerHTML) render();
+    if (S && route().v === 'home') { const l = $('#bsLine'), b = backupState(); if (l) { l.textContent = '☁️ ' + b.text; l.className = b.ok ? 'muted' : 'orange'; } }
+    else if (S && route().v === 'settings' && !$('#modal').innerHTML && !document.activeElement?.matches('input,textarea')) render();
   }
 }
 // Notschlüssel im privaten Repo: Damit kommst du mit deinem GitHub-Zugang wieder an die Daten,
@@ -387,6 +406,37 @@ function runAvailability() {
   return { ok: true, text: 'Heute möglich' };
 }
 const runKm = (min) => min * S.settings.pace / 60;
+const weekStartTs = () => addDays(startOfDay(Date.now()), -((new Date().getDay() + 6) % 7));
+function stabiInfo() {
+  const last = [...S.stabi].sort((a, b) => b.date - a.date)[0];
+  const week = S.stabi.filter(x => x.date >= weekStartTs()).length;
+  const d = last ? daysAgo(last.date) : null;
+  const due = week < 3 && d !== 0;
+  const text = d === null ? 'Noch nie gemacht' : d === 0 ? 'Heute schon erledigt ✓' : d === 1 ? 'Zuletzt gestern' : `Zuletzt vor ${d} Tagen`;
+  return { week, due, text, last };
+}
+
+// ---------- Körper ----------
+const bodySorted = () => [...S.body].sort((a, b) => b.date - a.date);
+function addBody(weight, waist, date = Date.now()) {
+  if (!weight && !waist) return;
+  const k = dayKey(date);
+  let e = S.body.find(x => dayKey(x.date) === k);
+  if (!e) { e = { id: uid(), date }; S.body.push(e); }
+  if (weight) { e.weight = weight; S.settings.bodyWeight = weight; }
+  if (waist) e.waist = waist;
+}
+function bodyTrend() {
+  // kg pro Woche aus den letzten 28 Tagen (lineare Regression)
+  const pts = S.body.filter(x => x.weight && x.date > addDays(Date.now(), -28));
+  if (pts.length < 3) return null;
+  const span = (Math.max(...pts.map(p => p.date)) - Math.min(...pts.map(p => p.date))) / 864e5;
+  if (span < 10) return null;
+  const xs = pts.map(p => p.date / 864e5), ys = pts.map(p => p.weight);
+  const mx = xs.reduce((a, b) => a + b) / xs.length, my = ys.reduce((a, b) => a + b) / ys.length;
+  let num = 0, den = 0; xs.forEach((x, i) => { num += (x - mx) * (ys[i] - my); den += (x - mx) ** 2; });
+  return den ? num / den * 7 : null;
+}
 
 // ---------- Ernährung ----------
 function dayTotals(key) {
@@ -557,17 +607,18 @@ function vHome() {
   h1 += sec('Training') + `<div class="card">` + (active
     ? `<div class="tile"><span class="badge b-green">▶︎</span><div class="grow"><div class="ttl">Training läuft</div><div class="sub">${esc(TYPES[active.type]?.name || 'Freies Training')}</div></div><a class="btn" href="#workout/${active.id}">Weiter</a></div>`
     : `<div class="tile"><span class="badge b-orange">${T.icon}</span><div class="grow"><div class="sub">Als Nächstes dran</div><div class="ttl">${T.name}</div><div class="sub">${esc(legsInfo())}</div></div><button class="btn" data-act="startWorkout" data-type="${nt}">Start</button></div>`) + `</div>`;
-  h1 += sec('Laufen') + `<div class="card"><a class="tile" href="#run"><span class="badge b-blue">🏃</span><div class="grow"><div class="sub">Stufe ${S.run.stage + 1} von ${STAGES.length}</div><div class="ttl" style="color:var(--text)">${rs.t}</div><div class="sub ${ra.ok ? 'green' : ''}">${ra.text}</div></div></a></div>`;
+  h1 += sec('Laufen') + `<div class="card"><a class="tile" href="#run"><span class="badge b-blue">🏃</span><div class="grow"><div class="sub">Stufe ${S.run.stage + 1} von ${STAGES.length}</div><div class="ttl" style="color:var(--text)">${rs.t}</div><div class="sub ${ra.ok ? 'green' : ''}">${ra.text}</div></div></a>${(() => { const si = stabiInfo(); return si.due ? `<a class="tile" href="#stabi"><span class="badge b-green">🦵</span><div class="grow"><div class="ttl" style="color:var(--text)">Knie-Stabi</div><div class="sub">${si.week}× diese Woche, Ziel 2–3× · ca. 15 Min.</div></div></a>` : ''; })()}</div>`;
   h1 += sec('Essen heute') + `<div class="grid2">
     <a class="card mini" href="#nutrition"><div class="k">Kalorien</div><div class="v" style="color:var(--text)">${int(t.kcal)}</div><div class="prog"><div style="width:${Math.min(100, t.kcal / st.goalKcal * 100)}%;background:${t.kcal > st.goalKcal ? 'var(--red)' : 'var(--orange)'}"></div></div><div class="sub">Ziel ${int(st.goalKcal)}</div></a>
     <a class="card mini" href="#nutrition"><div class="k">Eiweiß</div><div class="v" style="color:var(--text)">${int(t.protein)} g</div><div class="prog"><div style="width:${Math.min(100, t.protein / st.goalProtein * 100)}%;background:var(--red)"></div></div><div class="sub">Ziel ${int(st.goalProtein)} g</div></a></div>
     <div style="margin-top:10px"><button class="btn grey" data-act="addFood">＋ Essen eintragen</button></div>`;
   h1 += sec('Wie geht\'s dir?') + `<div class="card">
     <a class="tile" href="#diary"><span class="badge b-indigo" ${todayDiary ? `style="background:${moodColor(todayDiary.mood)};color:#fff;font-weight:800"` : ''}>${todayDiary ? todayDiary.mood : '💭'}</span><div class="grow"><div class="ttl" style="color:var(--text)">${todayDiary ? 'Tagebuch: ' + MOODWORD[todayDiary.mood] : 'Wie war dein Tag?'}</div><div class="sub">${todayDiary ? 'Tippen zum Bearbeiten' : 'Tagebuch-Eintrag in 20 Sekunden'}</div></div></a>
-    <a class="row link" href="#sleep"><span>😴</span><div class="grow" style="color:var(--text)">Schlaf letzte Nacht</div><span class="muted">${lastNight ? hm(sleepMinutes(lastNight)) : 'eintragen'}</span></a></div>`;
+    <a class="row link" href="#sleep"><span>😴</span><div class="grow" style="color:var(--text)">Schlaf letzte Nacht</div><span class="muted">${lastNight ? hm(sleepMinutes(lastNight)) : 'eintragen'}</span></a>
+    <a class="row link" href="#body"><span>⚖️</span><div class="grow" style="color:var(--text)">Körpergewicht</div><span class="muted">${(() => { const b = bodySorted().find(x => x.weight); return b ? fmt(b.weight) + ' kg' : 'eintragen'; })()}</span></a></div>`;
   const tips = overallTips();
   if (tips.length) h1 += sec('Was du optimieren kannst') + `<div class="card">${tips.slice(0, 4).join('')}</div>`;
-  h1 += `<div class="foot" style="text-align:center;margin-top:18px"><a href="#settings" class="${bs.ok ? 'muted' : 'orange'}">☁️ ${esc(bs.text)}</a></div>`;
+  h1 += `<div class="foot" style="text-align:center;margin-top:18px"><a id="bsLine" href="#settings" class="${bs.ok ? 'muted' : 'orange'}">☁️ ${esc(bs.text)}</a></div>`;
   return h1;
 }
 
@@ -714,13 +765,16 @@ function vRun() {
     <div class="${ra.ok ? 'green' : 'orange'}" style="margin-top:8px;font-weight:600">${ra.text}</div></div>
     <div class="row"><button class="btn" data-act="logRun">✓ Lauf geschafft – eintragen</button></div></div>`;
   if (s.run >= 40) h += foot('Bei den langen Läufen gern auf 8,5–8,8 km/h runtergehen. Länger und lockerer bringt für die 10 km mehr als schneller.');
+  const si = stabiInfo();
+  h += sec('Knie-Stabi') + `<div class="card"><a class="tile" href="#stabi"><span class="badge b-green">🦵</span><div class="grow"><div class="ttl" style="color:var(--text)">Kräftigung gegen Läuferknie</div><div class="sub ${si.due ? 'orange' : 'green'}">${esc(si.text)} · ${si.week}× diese Woche (Ziel 2–3×)</div></div></a></div>`;
+  h += sec('Nach jedem Lauf: Dehnen') + `<details class="card"><summary class="row link" style="list-style:none"><span>🧘</span><div class="grow" style="color:var(--text)">6 Dehnübungen, ca. 6–8 Min.</div></summary>${stretchList()}</details>`;
   h += sec('Dein Weg zu 10 km') + `<div class="card">` + STAGES.map((x, i) => `<div class="stage ${i < st ? 'done' : i === st ? 'cur' : ''}"><span class="dot">${i < st ? '✓' : i + 1}</span><div class="grow">${x.t}</div>${x.goal ? `<span class="sub">${x.goal}</span>` : `<span class="sub">${fmt(runKm(x.run))} km</span>`}</div>`).join('') + `</div>`;
   h += foot('So steigert die App: Lief es leicht oder passend und das Knie war ruhig, geht es eine Stufe weiter. War es zu schwer oder hat das Knie gezwickt, wiederholst du die Stufe. Bei Schmerzen geht es eine Stufe zurück und du machst 2 Tage Pause. Immer ein Ruhetag zwischen zwei Läufen, und jede 3. bis 4. Woche ruhig etwas lockerer. Verpasste Tage sind egal: Du machst einfach mit der nächsten Stufe weiter.');
   if (runs.length) {
     const lastN = runs.slice(0, 12).reverse();
     h += sec('Laufminuten pro Lauf') + `<div class="card">${barChart(lastN.map(r => ({ v: r.minutes, l: dm(r.date).replace('.', ''), c: r.knee === 'pain' ? 'var(--red)' : r.feel === 'hard' ? 'var(--orange)' : 'var(--accent)' })), 0, 150)}</div>`;
     const feelTxt = { easy: 'leicht', ok: 'passend', hard: 'zu schwer' }, kneeTxt = { ok: '', twinge: ' · Knie gezwickt', pain: ' · Knieschmerzen' };
-    h += sec('Verlauf') + `<div class="card">` + runs.map(r => `<div class="row"><div class="grow"><div>${esc(STAGES[r.stage]?.t || r.minutes + ' Min.')}</div><div class="sub">${dateShort(r.date)} · ${feelTxt[r.feel] || ''}${kneeTxt[r.knee] || ''}</div></div>
+    h += sec('Verlauf') + `<div class="card">` + runs.map(r => `<div class="row"><div class="grow"><div>${esc(STAGES[r.stage]?.t || r.minutes + ' Min.')}</div><div class="sub">${dateShort(r.date)} · ${feelTxt[r.feel] || ''}${kneeTxt[r.knee] || ''}${r.stretched ? ' · gedehnt 🧘' : ''}</div></div>
       <span class="num">${fmt(r.km)} km</span><button class="x" data-act="delRun" data-id="${r.id}" aria-label="Löschen">×</button></div>`).join('') + `</div>`;
   }
   h += sec('Einstellungen') + `<div class="card">` + stepper('Tempo', 'settings:pace', fmt(S.settings.pace) + ' km/h') +
@@ -808,6 +862,44 @@ function vSleep() {
 }
 
 // ---------- Tagebuch ----------
+function vBody() {
+  const list = bodySorted(), ws = list.filter(x => x.weight), was = list.filter(x => x.waist);
+  let h = pageHead('Körper', { back: ['#home', 'Heute'], right: `<button data-act="addBody" style="font-size:28px;line-height:1" aria-label="Messung eintragen">＋</button>` });
+  if (ws.length) {
+    const cur = ws[0], old = ws.find(x => x.date <= addDays(cur.date, -28)) || ws[ws.length - 1];
+    const diff = cur.weight - old.weight, tr = bodyTrend();
+    h += `<div class="card"><div class="stat"><div class="sub">Aktuell · ${esc(relDay(cur.date))}</div><div class="big-num">${fmt(cur.weight)} kg</div>
+      ${old !== cur ? `<div class="sub">${diff <= 0 ? '−' : '+'}${fmt(Math.abs(diff))} kg seit ${dateShort(old.date)}</div>` : ''}</div></div>`;
+    if (tr !== null) {
+      let tip;
+      if (tr < -0.8) tip = `Du nimmst gerade ca. ${fmt(-tr)} kg pro Woche ab. Das ist schnell: Iss etwa 150–200 kcal mehr, damit die Muskeln bleiben.`;
+      else if (tr <= -0.25) tip = `Ca. ${fmt(-tr)} kg pro Woche runter. Genau richtig für dein Defizit, so bleiben die Muskeln erhalten.`;
+      else if (tr < 0.15) tip = 'Das Gewicht ist ungefähr stabil. Wenn du abnehmen willst und das 3 Wochen so bleibt: 100–200 kcal weniger pro Tag. Achte auch auf den Bauchumfang, Muskeln wiegen mit.';
+      else tip = `Gerade ca. +${fmt(tr)} kg pro Woche. Wenn das nicht gewollt ist, prüf die Kalorien im Essen-Tab.`;
+      h += `<div class="card">${tipRow('📈', tip)}</div>`;
+    }
+    if (ws.length >= 2) h += sec('Gewicht') + `<div class="card">${lineChart(ws.slice(0, 30).reverse().map(x => ({ date: x.date, v: x.weight })))}</div>`;
+  } else h += `<div class="card"><div class="row muted">Noch keine Messung. Du kannst dein Gewicht hier oder direkt nach dem Training eintragen.</div></div>`;
+  if (was.length >= 2) h += sec('Bauchumfang') + `<div class="card">${lineChart(was.slice(0, 30).reverse().map(x => ({ date: x.date, v: x.waist })))}</div>`;
+  h += `<div style="margin-top:16px"><button class="btn" data-act="addBody">＋ Messung eintragen</button></div>`;
+  if (list.length) h += sec('Alle Messungen') + `<div class="card">` + list.map(x => `<div class="row"><div class="grow">${esc(dateShort(x.date))}</div><span class="num">${x.weight ? fmt(x.weight) + ' kg' : ''}${x.weight && x.waist ? ' · ' : ''}${x.waist ? fmt(x.waist) + ' cm' : ''}</span><button class="x" data-act="delBody" data-id="${x.id}" aria-label="Löschen">×</button></div>`).join('') + `</div>`;
+  h += foot('Tipp: Immer unter gleichen Bedingungen messen, morgens nach dem Toilettengang. Einzelne Tage schwanken um 1–2 kg, wichtig ist der Trend.');
+  return h;
+}
+const stabiChecks = new Set();
+function vStabi() {
+  const si = stabiInfo();
+  let h = pageHead('Knie-Stabi', { back: ['#run', 'Laufen'] });
+  h += `<div class="card"><div class="stat"><div class="sub">${esc(si.text)} · ${si.week}× diese Woche</div><div class="big-num" style="font-size:28px">2–3× pro Woche, ca. 15 Min.</div>
+    <div class="sub" style="margin-top:6px">Am besten an Tagen ohne Lauf. Kräftige Hüfte und Oberschenkel entlasten das Knie beim Laufen. Das ist die wirksamste Übungsart bei Läuferknie.</div></div></div>`;
+  h += sec('Übungen · antippen zum Abhaken') + `<div class="card">` + STABI.map(([n, d, x], i) => `<button class="row stabi ${stabiChecks.has(i) ? 'on' : ''}" style="width:100%;text-align:left;align-items:flex-start" data-act="stabiTick" data-i="${i}"><span class="chk">✓</span><div class="grow"><b style="color:var(--text)">${n}</b><div class="sub">${d}</div></div><span class="sub num" style="white-space:nowrap">${x}</span></button>`).join('') + `</div>`;
+  h += `<div style="margin-top:16px"><button class="btn" data-act="stabiDone">Stabi-Training erledigt ✓</button></div>`;
+  h += foot('Wird es zu leicht: langsamer ausführen, ein Miniband nehmen oder einbeinig machen. Die Übungen dürfen anstrengen, aber das Knie darf nicht stechen. Bleiben die Knieschmerzen länger als 2–3 Wochen, lass es bei einer Physiotherapie anschauen.');
+  const hist = [...S.stabi].sort((a, b) => b.date - a.date).slice(0, 10);
+  if (hist.length) h += sec('Zuletzt') + `<div class="card">` + hist.map(x => `<div class="row"><div class="grow">${esc(dateShort(x.date))}</div><button class="x" data-act="delStabi" data-id="${x.id}" aria-label="Löschen">×</button></div>`).join('') + `</div>`;
+  return h;
+}
+
 function diarySeg(cur) {
   const it = [['diary', 'Eintrag'], ['diarylist', 'Verlauf'], ['diarystats', 'Statistik'], ['topics', 'Therapie']];
   return `<div class="seg">${it.map(([h, l]) => `<a href="#${h}" class="${cur === h ? 'on' : ''}">${l}</a>`).join('')}</div>`;
@@ -840,12 +932,35 @@ function vDiary(day) {
   if (d.exists) h += `<div style="margin-top:10px"><button class="btn danger" data-act="delDiary">Eintrag löschen</button></div>`;
   return h;
 }
-function vDiaryList() {
-  const keys = Object.keys(S.diary).sort().reverse();
+function vDiaryList(id) {
+  const now = new Date(), today = dayKey(Date.now());
+  let y = now.getFullYear(), m = now.getMonth();
+  if (id && /^\d{4}-\d{2}$/.test(id)) { y = Number(id.slice(0, 4)); m = Number(id.slice(5)) - 1; }
+  const mk = (yy, mm) => { const d = new Date(yy, mm, 1); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`; };
+  const isCur = y === now.getFullYear() && m === now.getMonth();
+  const offset = (new Date(y, m, 1).getDay() + 6) % 7, days = new Date(y, m + 1, 0).getDate();
+  const prefix = `${y}-${pad2(m + 1)}-`;
+  let cells = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(w => `<div class="wd">${w}</div>`).join('') + '<span></span>'.repeat(offset);
+  for (let d = 1; d <= days; d++) {
+    const k = prefix + pad2(d), e = S.diary[k];
+    cells += k > today ? `<span class="day fut">${d}</span>`
+      : `<a class="day ${e ? 'has' : ''} ${k === today ? 'today' : ''}" href="#diary/${k}" ${e ? `style="background:${moodColor(e.mood)}" aria-label="${d}., Stimmung ${e.mood}"` : ''}>${d}</a>`;
+  }
+  const keys = Object.keys(S.diary).filter(k => k.startsWith(prefix)).sort().reverse();
+  const avg = keys.length ? keys.reduce((a, k) => a + S.diary[k].mood, 0) / keys.length : null;
   let h = pageHead('Tagebuch') + diarySeg('diarylist');
-  h += `<div class="card">` + (keys.length ? keys.map(k => { const e = S.diary[k]; const bits = [...(e.emotions || []), ...(e.activities || [])].slice(0, 5).join(', '); const txt = [bits, e.note].filter(Boolean).join(' · ');
-    return `<a class="row link" href="#diary/${k}"><span class="badge" style="background:${moodColor(e.mood)};color:#fff;font-weight:800;width:40px;height:40px">${e.mood}</span><div class="grow"><div style="color:var(--text)"><b>${esc(new Date(keyToTs(k)).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }))}</b></div>${txt ? `<div class="sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(txt.slice(0, 120))}</div>` : ''}</div></a>`; }).join('')
-    : `<div class="row muted">Noch keine Einträge.</div>`) + `</div>`;
+  h += `<div class="card cal-card"><div class="cal-head"><a href="#diarylist/${mk(y, m - 1)}" aria-label="Vorheriger Monat">‹</a><b>${MONTHS[m]} ${y}</b>${isCur ? '<span class="nav-off">›</span>' : `<a href="#diarylist/${mk(y, m + 1)}" aria-label="Nächster Monat">›</a>`}</div>
+    <div class="cal">${cells}</div>
+    <div class="cal-legend"><span>1</span><div class="grad"></div><span>10</span></div>
+    <div class="sub" style="text-align:center;padding:4px 0 12px">${keys.length ? `${keys.length} Einträge · Schnitt <b>${fmt(avg)}</b>` : 'Keine Einträge in diesem Monat'} · Tag antippen zum Nachtragen</div></div>`;
+  if (keys.length) h += sec(`Einträge im ${MONTHS[m]}`) + `<div class="card">` + keys.map(k => {
+    const e = S.diary[k];
+    const emo = (e.emotions || []).join(', '), act = (e.activities || []).join(', ');
+    const txt = [e.note, e.good ? '😊 ' + e.good : ''].filter(Boolean).join(' · ');
+    return `<a class="row link dentry" href="#diary/${k}"><span class="mbox" style="background:${moodColor(e.mood)}">${e.mood}</span><div class="grow">
+      <div style="color:var(--text)"><b>${esc(new Date(keyToTs(k)).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long' }))}</b> <span class="sub">${MOODWORD[e.mood]}</span></div>
+      ${emo ? `<div class="sub">💭 ${esc(emo)}</div>` : ''}${act ? `<div class="sub">🏃 ${esc(act)}</div>` : ''}${txt ? `<div class="clamp">${esc(txt)}</div>` : ''}</div></a>`;
+  }).join('') + `</div>`;
   return h;
 }
 function vDiaryStats() {
@@ -859,6 +974,11 @@ function vDiaryStats() {
   const cd = [];
   for (let o = 13; o >= 0; o--) { const k = dayKey(addDays(Date.now(), -o)), e = S.diary[k]; cd.push({ v: e ? e.mood : 0, l: o % 2 === 0 ? wdNarrow(keyToTs(k)) : '', c: e ? moodColor(e.mood) : 'var(--fill)' }); }
   h += sec('Stimmung, letzte 14 Tage') + `<div class="card">${barChart(cd, 0, 150)}</div>`;
+  const l30 = ent.filter(([k]) => keyToTs(k) > addDays(startOfDay(Date.now()), -30)).sort((a, b) => a[0].localeCompare(b[0])).map(([k, e]) => ({ date: keyToTs(k), v: e.mood }));
+  if (l30.length >= 3) h += sec('Verlauf, letzte 30 Tage') + `<div class="card">${lineChart(l30)}</div>`;
+  const wd = Array.from({ length: 7 }, () => []);
+  ent.forEach(([k, e]) => wd[(new Date(keyToTs(k)).getDay() + 6) % 7].push(e.mood));
+  if (ent.length >= 7) h += sec('Stimmung nach Wochentag') + `<div class="card">${barChart(wd.map((a, i) => { const v = avgOf(a) || 0; return { v, l: ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'][i], c: v ? moodColor(Math.round(v)) : 'var(--fill)' }; }), 0, 140)}</div>`;
   // Zusammenhänge mit Training, Laufen, Schlaf
   const sportDays = new Set([...doneWorkouts().map(w => dayKey(w.date)), ...S.runs.map(r => dayKey(r.date))]);
   const withS = ent.filter(([k]) => sportDays.has(k)).map(([, e]) => e.mood), noS = ent.filter(([k]) => !sportDays.has(k)).map(([, e]) => e.mood);
@@ -918,7 +1038,7 @@ function vSettings() {
       <div class="row"><button data-act="export">Verschlüsselte Sicherung als Datei</button></div>
       <div class="row"><button data-act="import">Sicherung aus Datei laden</button><input type="file" id="importFile" accept="application/json,.json" hidden></div>
       <div class="row"><button class="red" data-act="wipe">Alle Daten auf diesem Gerät löschen</button></div></div>` +
-    `<div class="foot" style="text-align:center;margin-top:24px">FitTrack Web · Version 3.0</div>`;
+    `<div class="foot" style="text-align:center;margin-top:24px">FitTrack Web · Version 3.1</div>`;
 }
 
 // ---------- Modals ----------
@@ -974,8 +1094,34 @@ function openSleep() {
 }
 function openFinish(wid) {
   modalState = { type: 'finish', wid };
-  openModal(`<div class="actions"><h3>Training beenden?</h3><button class="btn" data-act="saveWorkout">Training speichern</button>
+  const lb = bodySorted().find(x => x.weight);
+  const todayB = S.body.find(x => dayKey(x.date) === dayKey(Date.now()));
+  openModal(`<div class="actions"><h3>Training beenden?</h3>
+    <div class="card" style="text-align:left"><div class="row"><div class="grow">⚖️ Gewicht <span class="sub">(optional)</span></div><input class="field" id="b_weight" inputmode="decimal" placeholder="${lb ? fmt(lb.weight) : 'kg'}" value="${todayB?.weight ? fmt(todayB.weight) : ''}"><span class="muted">kg</span></div>
+      <div class="row"><div class="grow">📏 Bauchumfang <span class="sub">(optional)</span></div><input class="field" id="b_waist" inputmode="decimal" placeholder="cm" value="${todayB?.waist ? fmt(todayB.waist) : ''}"><span class="muted">cm</span></div></div>
+    <div class="foot" style="margin:0 0 6px;text-align:left">Am besten morgens nüchtern wiegen. 1–2× pro Woche reicht.</div>
+    <button class="btn" data-act="saveWorkout">Training speichern</button>
     <button class="btn danger" data-act="discardWorkout">Training verwerfen</button><button class="btn grey" data-act="close">Abbrechen</button></div>`);
+}
+function stretchList() {
+  return STRETCH.map(([n, d, x]) => `<div class="row" style="align-items:flex-start"><div class="grow"><b>${n}</b><div class="sub">${d}</div></div><span class="sub num" style="white-space:nowrap">${x}</span></div>`).join('');
+}
+function openStretch(rid) {
+  modalState = { type: 'stretch', rid };
+  openModal(`<div class="bar"><button data-act="close">Später</button><b>Jetzt dehnen</b><span style="width:60px"></span></div>
+    <div class="foot" style="margin-top:0">Direkt nach dem Auslaufen, ca. 6–8 Minuten. Sanft dehnen, nicht wippen, es darf ziehen, aber nicht wehtun.</div>
+    <div class="card">${stretchList()}</div>
+    <div style="margin-top:16px"><button class="btn" data-act="stretchDone">Fertig gedehnt ✓</button></div>`);
+}
+function openBody() {
+  modalState = { type: 'body' };
+  const lb = bodySorted().find(x => x.weight);
+  openModal(`<div class="bar"><button data-act="close">Abbrechen</button><b>Messung eintragen</b><span style="width:70px"></span></div>
+    <div class="card"><div class="row"><div class="grow">⚖️ Gewicht</div><input class="field" id="b_weight" inputmode="decimal" placeholder="${lb ? fmt(lb.weight) : 'kg'}"><span class="muted">kg</span></div>
+      <div class="row"><div class="grow">📏 Bauchumfang <span class="sub">(optional)</span></div><input class="field" id="b_waist" inputmode="decimal" placeholder="cm"><span class="muted">cm</span></div>
+      <div class="row"><div class="grow">Datum</div><input type="date" class="field" style="width:auto" id="b_day" value="${dayKey(Date.now())}"></div></div>
+    <div class="foot">Bauchumfang auf Höhe des Bauchnabels, entspannt ausatmen. Er zeigt oft besser als die Waage, ob Fett weggeht, während Muskeln dazukommen.</div>
+    <div style="margin-top:16px"><button class="btn" data-act="saveBody">Speichern</button></div>`);
 }
 function openRunLog() {
   modalState = { type: 'run', feel: 'ok', knee: 'ok', stage: S.run.stage };
@@ -1057,22 +1203,22 @@ async function syncWakeLock() {
 
 // ---------- Router & Render ----------
 function route() { const [v, id] = location.hash.slice(1).split('/'); return { v: v || 'home', id }; }
-const TAB = { home: 'home', settings: 'home', sleep: 'home', training: 'training', workout: 'training', history: 'training', exercises: 'training', exercise: 'training', run: 'run', nutrition: 'nutrition', week: 'nutrition', diary: 'diary', diarylist: 'diary', diarystats: 'diary', topics: 'diary' };
+const TAB = { home: 'home', settings: 'home', sleep: 'home', training: 'training', workout: 'training', history: 'training', exercises: 'training', exercise: 'training', run: 'run', stabi: 'run', body: 'home', nutrition: 'nutrition', week: 'nutrition', diary: 'diary', diarylist: 'diary', diarystats: 'diary', topics: 'diary' };
 function render() {
   const tabbar = $('#tabbar');
   if (!S) { tabbar.hidden = true; $('#app').innerHTML = vLock(); setTimeout(() => $('#l_pw')?.focus(), 50); return; }
   tabbar.hidden = false;
   const { v, id } = route();
-  const views = { home: vHome, training: vTraining, workout: () => vWorkout(id), history: () => vHistory(id), exercises: vExercises, exercise: () => vExercise(id), run: vRun, nutrition: vNutrition, week: vWeek, sleep: vSleep, settings: vSettings, diary: () => vDiary(id), diarylist: vDiaryList, diarystats: vDiaryStats, topics: vTopics };
+  const views = { home: vHome, training: vTraining, workout: () => vWorkout(id), history: () => vHistory(id), exercises: vExercises, exercise: () => vExercise(id), run: vRun, stabi: vStabi, body: vBody, nutrition: vNutrition, week: vWeek, sleep: vSleep, settings: vSettings, diary: () => vDiary(id), diarylist: () => vDiaryList(id), diarystats: vDiaryStats, topics: vTopics };
   const fn = views[v] || vHome;
-  const y = window.scrollY;
+  const sc = $('#app'), y = sc.scrollTop;
   const html = fn();
   if (html) $('#app').innerHTML = html;
   document.querySelectorAll('#tabbar a').forEach(a => a.classList.toggle('on', a.dataset.tab === (TAB[v] || 'home')));
-  window.scrollTo(0, y);
+  sc.scrollTop = y;
 }
 let lastRoute = '';
-window.addEventListener('hashchange', () => { const r = location.hash; render(); if (r !== lastRoute) window.scrollTo(0, 0); lastRoute = r; syncWakeLock(); });
+window.addEventListener('hashchange', () => { const r = location.hash; render(); if (r !== lastRoute) $('#app').scrollTop = 0; lastRoute = r; syncWakeLock(); });
 
 // ---------- Aktionen ----------
 function adjustStep(target, dir) {
@@ -1246,7 +1392,7 @@ const ACT = {
   delSet(el) { if (!confirm('Satz löschen?')) return; S.sets = S.sets.filter(s => s.id !== el.dataset.id); save(); render(); },
   restNow() { timerStart(S.settings.defaultRest); },
   finish() { openFinish(route().id); },
-  saveWorkout() { const w = woById(modalState.wid); w.endDate = Date.now(); timerStop(); save(); closeModal(); location.hash = '#history/' + w.id; toast('Training gespeichert 💪'); },
+  saveWorkout() { const w = woById(modalState.wid); w.endDate = Date.now(); addBody(parseNum($('#b_weight')?.value), parseNum($('#b_waist')?.value)); timerStop(); save(); closeModal(); location.hash = '#history/' + w.id; toast('Training gespeichert 💪'); },
   discardWorkout() { const id = modalState.wid; S.workouts = S.workouts.filter(w => w.id !== id); S.sets = S.sets.filter(s => s.wId !== id); timerStop(); save(); closeModal(); location.hash = '#training'; },
   delWorkout(el) { if (!confirm('Dieses Training mit allen Sätzen löschen?')) return; S.workouts = S.workouts.filter(w => w.id !== el.dataset.id); S.sets = S.sets.filter(s => s.wId !== el.dataset.id); save(); location.hash = '#training'; },
   addEx() { const name = $('#newEx').value.trim(); if (!name) return; S.exercises.push(newExercise(name)); save(); render(); },
@@ -1266,12 +1412,25 @@ const ACT = {
     const date = dayV ? keyToTs(dayV) + (dayV === dayKey(Date.now()) ? Date.now() - startOfDay(Date.now()) : 18 * 3600e3) : Date.now();
     S.runs.push({ id: uid(), date, stage: st, minutes: s.run, km: Math.round(runKm(s.run) * 10) / 10, feel: modalState.feel, knee: modalState.knee });
     let msg;
-    if (modalState.knee === 'pain') { S.run.stage = Math.max(0, st - 1); msg = 'Knie geht vor: eine Stufe zurück und 2 Tage Pause. Hüftübungen machen!'; }
+    if (modalState.knee === 'pain') { S.run.stage = Math.max(0, st - 1); msg = 'Knie geht vor: eine Stufe zurück und 2 Tage Pause. In der Pause Knie-Stabi machen!'; }
     else if (modalState.knee === 'twinge' || modalState.feel === 'hard') { msg = 'Gut gemacht! Nächstes Mal die gleiche Stufe nochmal.'; }
     else if (st < STAGES.length - 1) { S.run.stage = st + 1; msg = `Stark! Nächstes Mal: ${STAGES[st + 1].t}`; }
     else msg = '10 km geschafft! 🎉 Als Nächstes kann das Tempo dran.';
-    save(); closeModal(); render(); toast(msg);
+    const run = S.runs[S.runs.length - 1];
+    save(); render(); toast(msg); openStretch(run.id);
   },
+  stretchDone() { const r = S.runs.find(x => x.id === modalState.rid); if (r) r.stretched = true; save(); closeModal(); render(); toast('Gedehnt ✓ Gut für Knie und Waden.'); },
+  stabiTick(el) { const i = Number(el.dataset.i); stabiChecks.has(i) ? stabiChecks.delete(i) : stabiChecks.add(i); el.classList.toggle('on', stabiChecks.has(i)); },
+  stabiDone() { S.stabi.push({ id: uid(), date: Date.now() }); stabiChecks.clear(); save(); location.hash = '#run'; toast('Knie-Stabi erledigt 💪'); },
+  delStabi(el) { if (!confirm('Eintrag löschen?')) return; S.stabi = S.stabi.filter(x => x.id !== el.dataset.id); save(); render(); },
+  addBody() { openBody(); },
+  saveBody() {
+    const w = parseNum($('#b_weight').value), wa = parseNum($('#b_waist').value), d = $('#b_day').value;
+    if (!w && !wa) return toast('Bitte Gewicht oder Bauchumfang eingeben');
+    if (w && (w < 30 || w > 250)) return toast('Das Gewicht sieht nicht richtig aus');
+    addBody(w, wa, d ? keyToTs(d) + 8 * 3600e3 : Date.now()); save(); closeModal(); render(); toast('Gespeichert ✓');
+  },
+  delBody(el) { if (!confirm('Messung löschen?')) return; S.body = S.body.filter(x => x.id !== el.dataset.id); save(); render(); },
   delRun(el) { if (!confirm('Lauf löschen?')) return; S.runs = S.runs.filter(r => r.id !== el.dataset.id); save(); render(); },
   // Essen
   addFood(el) { openFood(el.dataset.tpl); },
