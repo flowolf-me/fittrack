@@ -105,7 +105,7 @@ h1.small { font-size: 22px; }
 #tabbar[hidden] { display: none; }
 
 #timer {
-  position: fixed; left: 12px; right: 12px; bottom: calc(66px + env(safe-area-inset-bottom)); z-index: 11;
+  position: fixed; left: 12px; right: 12px; bottom: calc(66px + env(safe-area-inset-bottom)); z-index: 30;
   max-width: 616px; margin: 0 auto; background: var(--card); border-radius: 16px; padding: 10px 12px;
   box-shadow: 0 4px 20px rgba(0,0,0,.18); display: flex; align-items: center; gap: 12px;
 }
@@ -215,3 +215,11 @@ select.field { width: auto; text-align: left; -webkit-appearance: none; appearan
 .stabi.on b { text-decoration: line-through; color: var(--muted) !important; }
 details.card > summary::-webkit-details-marker { display: none; }
 details.card[open] > summary::after { transform: rotate(90deg); }
+
+#timer .t small { display: block; font-size: 13px; font-weight: 600; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#timer .t { min-width: 0; }
+.tbtn { flex: none; white-space: nowrap; background: var(--fill); color: var(--accent); font-weight: 600; font-size: 14px; padding: 7px 12px; border-radius: 16px; }
+.stabi .chk { cursor: pointer; padding: 0; }
+
+body.timer-on .sheet { padding-bottom: 130px; }
+body.timer-on #app { padding-bottom: 120px; }

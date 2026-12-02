@@ -42,23 +42,36 @@ const STAGES = [
 const EMO_POS = ['Freude', 'Ruhe', 'Zufriedenheit', 'Dankbarkeit', 'Stolz', 'Hoffnung', 'Verbundenheit', 'Neugier'];
 const EMO_NEG = ['Traurigkeit', 'Angst', 'Anspannung', 'Ärger', 'Scham', 'Schuld', 'Einsamkeit', 'Erschöpfung', 'Überforderung', 'Leere'];
 const ACTS = ['Bewegung', 'Draußen', 'Freunde/Familie', 'Arbeit/Ausbildung', 'Hobby', 'Entspannung', 'Haushalt', 'Gutes Essen', 'Therapie', 'Viel Bildschirm', 'Alkohol'];
+// Übung: n Name, d Anleitung, hold Sekunden halten (0 = Wiederholungen), sides 1|2, sets, reps (Text), rest Pause zw. Sätzen
 const STRETCH = [
-  ['Wade', 'Hände an die Wand, hinteres Bein gestreckt, Ferse bleibt am Boden.', '2 × 30 s je Seite'],
-  ['Oberschenkel vorne', 'Im Stehen den Fuß zum Po ziehen. Knie zeigt nach unten, Hüfte leicht nach vorne.', '2 × 30 s je Seite'],
-  ['Oberschenkel hinten', 'Ferse auf eine Stufe oder Bank, Bein gestreckt, mit geradem Rücken nach vorne neigen.', '2 × 30 s je Seite'],
-  ['Hüftbeuger', 'Tiefer Ausfallschritt, hinteres Knie am Boden, Becken sanft nach vorne schieben.', '2 × 30 s je Seite'],
-  ['Gesäß', 'Auf dem Rücken liegen, Knöchel aufs andere Knie legen und das Bein zur Brust ziehen.', '2 × 30 s je Seite'],
-  ['Oberschenkel außen', 'Im Stehen die Beine überkreuzen, Hüfte zur Seite schieben, Arm über den Kopf.', '30 s je Seite'],
+  { n: 'Wade', d: 'Hände an die Wand, hinteres Bein gestreckt, Ferse bleibt am Boden.', hold: 30, sides: 2, sets: 2 },
+  { n: 'Oberschenkel vorne', d: 'Im Stehen den Fuß zum Po ziehen. Knie zeigt nach unten, Hüfte leicht nach vorne.', hold: 30, sides: 2, sets: 2 },
+  { n: 'Oberschenkel hinten', d: 'Ferse auf eine Stufe oder Bank, Bein gestreckt, mit geradem Rücken nach vorne neigen.', hold: 30, sides: 2, sets: 2 },
+  { n: 'Hüftbeuger', d: 'Tiefer Ausfallschritt, hinteres Knie am Boden, Becken sanft nach vorne schieben.', hold: 30, sides: 2, sets: 2 },
+  { n: 'Gesäß', d: 'Auf dem Rücken liegen, Knöchel aufs andere Knie legen und das Bein zur Brust ziehen.', hold: 30, sides: 2, sets: 2 },
+  { n: 'Oberschenkel außen', d: 'Im Stehen die Beine überkreuzen, Hüfte zur Seite schieben, Arm über den Kopf.', hold: 30, sides: 2, sets: 1 },
 ];
 const STABI = [
-  ['Muschel (Clamshell)', 'Seitlich liegen, Knie gebeugt, Füße zusammen. Oberes Knie öffnen, das Becken bleibt ruhig. Schwerer mit Miniband über den Knien.', '3 × 15 je Seite'],
-  ['Beinheben seitlich', 'Seitlich liegen, oberes Bein gestreckt und leicht nach hinten. Langsam heben und senken, Fußspitze zeigt nach vorne.', '3 × 12 je Seite'],
-  ['Glute Bridge', 'Rückenlage, Füße hüftbreit. Po heben, bis Knie, Hüfte und Schultern eine Linie bilden, 2 s halten. Schwerer: einbeinig.', '3 × 12'],
-  ['Wandsitzen', 'Rücken an die Wand und so tief rutschen, wie es ohne Schmerz geht (höchstens 90°). Knie über den Füßen, nicht nach innen.', '3 × 30–45 s'],
-  ['Step-down', 'Auf eine Stufe stellen, das andere Bein langsam nach unten tippen. Das Knie bleibt über dem zweiten Zeh und knickt nicht nach innen.', '3 × 10 je Seite'],
-  ['Monster Walk', 'Miniband um die Knöchel oder über den Knien, leicht in die Hocke gehen und seitlich laufen.', '3 × 10 Schritte je Richtung'],
-  ['Einbeinstand', 'Auf einem Bein stehen, Knie leicht gebeugt. Schwerer: Augen zu oder auf einem Kissen.', '3 × 30 s je Seite'],
+  { n: 'Muschel (Clamshell)', d: 'Seitlich liegen, Knie gebeugt, Füße zusammen. Oberes Knie öffnen, das Becken bleibt ruhig. Schwerer mit Miniband über den Knien.', sets: 3, reps: '15 je Seite', rest: 45 },
+  { n: 'Beinheben seitlich', d: 'Seitlich liegen, oberes Bein gestreckt und leicht nach hinten. Langsam heben und senken, Fußspitze zeigt nach vorne.', sets: 3, reps: '12 je Seite', rest: 45 },
+  { n: 'Glute Bridge', d: 'Rückenlage, Füße hüftbreit. Po heben, bis Knie, Hüfte und Schultern eine Linie bilden, 2 s halten. Schwerer: einbeinig.', sets: 3, reps: '12', rest: 45 },
+  { n: 'Wandsitzen', d: 'Rücken an die Wand und so tief rutschen, wie es ohne Schmerz geht (höchstens 90°). Knie über den Füßen, nicht nach innen.', hold: 40, sides: 1, sets: 3, rest: 45 },
+  { n: 'Step-down', d: 'Auf eine Stufe stellen, das andere Bein langsam nach unten tippen. Das Knie bleibt über dem zweiten Zeh und knickt nicht nach innen.', sets: 3, reps: '10 je Seite', rest: 45 },
+  { n: 'Monster Walk', d: 'Miniband um die Knöchel oder über den Knien, leicht in die Hocke gehen und seitlich laufen.', sets: 3, reps: '10 Schritte je Richtung', rest: 45 },
+  { n: 'Einbeinstand', d: 'Auf einem Bein stehen, Knie leicht gebeugt. Schwerer: Augen zu oder auf einem Kissen.', hold: 30, sides: 2, sets: 3, rest: 20 },
 ];
+const exDose = x => x.hold ? `${x.sets > 1 ? x.sets + ' × ' : ''}${x.hold} s${x.sides === 2 ? ' je Seite' : ''}` : `${x.sets} × ${x.reps}`;
+// Timer-Ablauf für eine Übung: Halteübungen zählen jede Seite und jeden Satz, Wiederholungsübungen bekommen die Satzpause
+function exQueue(x) {
+  const q = [];
+  if (x.hold) {
+    for (let st = 1; st <= x.sets; st++) for (let sd = 1; sd <= (x.sides || 1); sd++) {
+      if (q.length) q.push({ sec: x.sides === 2 && sd === 2 ? 5 : (x.rest || 10), label: x.sides === 2 && sd === 2 ? 'Seite wechseln' : 'Pause', pause: true });
+      q.push({ sec: x.hold, label: `${x.n}${x.sides === 2 ? (sd === 1 ? ' · links' : ' · rechts') : ''}${x.sets > 1 ? ` · ${st}/${x.sets}` : ''}` });
+    }
+  } else q.push({ sec: x.rest || 45, label: `${x.n} · Pause bis zum nächsten Satz`, pause: true });
+  return q;
+}
 const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 const MOODWORD = { 1: 'Sehr schlecht', 2: 'Sehr schwer', 3: 'Schlecht', 4: 'Eher schlecht', 5: 'Mittel', 6: 'Ganz okay', 7: 'Gut', 8: 'Richtig gut', 9: 'Sehr gut', 10: 'Hervorragend' };
 
@@ -892,7 +905,7 @@ function vStabi() {
   let h = pageHead('Knie-Stabi', { back: ['#run', 'Laufen'] });
   h += `<div class="card"><div class="stat"><div class="sub">${esc(si.text)} · ${si.week}× diese Woche</div><div class="big-num" style="font-size:28px">2–3× pro Woche, ca. 15 Min.</div>
     <div class="sub" style="margin-top:6px">Am besten an Tagen ohne Lauf. Kräftige Hüfte und Oberschenkel entlasten das Knie beim Laufen. Das ist die wirksamste Übungsart bei Läuferknie.</div></div></div>`;
-  h += sec('Übungen · antippen zum Abhaken') + `<div class="card">` + STABI.map(([n, d, x], i) => `<button class="row stabi ${stabiChecks.has(i) ? 'on' : ''}" style="width:100%;text-align:left;align-items:flex-start" data-act="stabiTick" data-i="${i}"><span class="chk">✓</span><div class="grow"><b style="color:var(--text)">${n}</b><div class="sub">${d}</div></div><span class="sub num" style="white-space:nowrap">${x}</span></button>`).join('') + `</div>`;
+  h += sec('Übungen · Kreis antippen zum Abhaken') + `<div class="card">` + STABI.map((x, i) => `<div class="row stabi ${stabiChecks.has(i) ? 'on' : ''}" style="align-items:flex-start"><button class="chk" data-act="stabiTick" data-i="${i}" aria-label="Abhaken">✓</button><div class="grow"><b style="color:var(--text)">${esc(x.n)}</b><div class="sub">${esc(x.d)}</div><div class="sub num" style="margin-top:4px">${exDose(x)}</div></div><button class="pill tbtn" data-act="exTimer" data-l="stabi" data-i="${i}">▶ ${x.hold ? 'Halten' : 'Pause'}</button></div>`).join('') + `</div>`;
   h += `<div style="margin-top:16px"><button class="btn" data-act="stabiDone">Stabi-Training erledigt ✓</button></div>`;
   h += foot('Wird es zu leicht: langsamer ausführen, ein Miniband nehmen oder einbeinig machen. Die Übungen dürfen anstrengen, aber das Knie darf nicht stechen. Bleiben die Knieschmerzen länger als 2–3 Wochen, lass es bei einer Physiotherapie anschauen.');
   const hist = [...S.stabi].sort((a, b) => b.date - a.date).slice(0, 10);
@@ -1038,7 +1051,7 @@ function vSettings() {
       <div class="row"><button data-act="export">Verschlüsselte Sicherung als Datei</button></div>
       <div class="row"><button data-act="import">Sicherung aus Datei laden</button><input type="file" id="importFile" accept="application/json,.json" hidden></div>
       <div class="row"><button class="red" data-act="wipe">Alle Daten auf diesem Gerät löschen</button></div></div>` +
-    `<div class="foot" style="text-align:center;margin-top:24px">FitTrack Web · Version 3.1</div>`;
+    `<div class="foot" style="text-align:center;margin-top:24px">FitTrack Web · Version 3.2</div>`;
 }
 
 // ---------- Modals ----------
@@ -1104,7 +1117,8 @@ function openFinish(wid) {
     <button class="btn danger" data-act="discardWorkout">Training verwerfen</button><button class="btn grey" data-act="close">Abbrechen</button></div>`);
 }
 function stretchList() {
-  return STRETCH.map(([n, d, x]) => `<div class="row" style="align-items:flex-start"><div class="grow"><b>${n}</b><div class="sub">${d}</div></div><span class="sub num" style="white-space:nowrap">${x}</span></div>`).join('');
+  return STRETCH.map((x, i) => `<div class="row" style="align-items:flex-start"><div class="grow"><b>${esc(x.n)}</b><div class="sub">${esc(x.d)}</div><div class="sub num" style="margin-top:4px">${exDose(x)}</div></div><button class="pill tbtn" data-act="exTimer" data-l="stretch" data-i="${i}">▶ Timer</button></div>`).join('') +
+    `<div class="row"><button class="btn grey" data-act="exAll" data-l="stretch">▶ Alle Dehnübungen nacheinander (${Math.round(STRETCH.reduce((a, x) => a + exQueue(x).reduce((b, q) => b + q.sec, 0) + 10, 0) / 60)} Min.)</button></div>`;
 }
 function openStretch(rid) {
   modalState = { type: 'stretch', rid };
@@ -1167,11 +1181,14 @@ function beep() {
       g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + t + (i === 2 ? .45 : .2)); o.connect(g); g.connect(actx.destination);
       o.start(actx.currentTime + t); o.stop(actx.currentTime + t + .5); }); } catch (e) { /* egal */ }
 }
-function timerStart(sec) { unlockAudio(); S.timer = { end: Date.now() + sec * 1000, dur: sec }; persistLocal(); finishedUntil = 0; startTick(); updTimer(); }
+function timerStart(sec, label = '', queue = []) { unlockAudio(); S.timer = { end: Date.now() + sec * 1000, dur: sec, label, queue }; persistLocal(); finishedUntil = 0; startTick(); updTimer(); }
+function timerQueue(q) { if (!q.length) return; const [f, ...rest] = q; timerStart(f.sec, f.label, rest); }
 function timerAdd(sec) { if (!S.timer) return; const ne = S.timer.end + sec * 1000; if (ne <= Date.now()) return timerFinish(); S.timer.end = ne; S.timer.dur = Math.max(1, S.timer.dur + sec); persistLocal(); updTimer(); }
 function timerStop() { if (S) { S.timer = null; persistLocal(); } clearInterval(ticker); ticker = null; updTimer(); }
 function startTick() { clearInterval(ticker); ticker = setInterval(() => { if (S?.timer && Date.now() >= S.timer.end) timerFinish(); else updTimer(); }, 250); }
-function timerFinish() { timerStop(); finishedUntil = Date.now() + 4000; if (S?.settings.sound) beep(); if (navigator.vibrate) navigator.vibrate([300, 120, 300]); updTimer(); setTimeout(updTimer, 4100); }
+function timerFinish() {
+  if (S?.timer?.queue?.length) { const [f, ...rest] = S.timer.queue; if (S.settings.sound) beep(); if (navigator.vibrate) navigator.vibrate(250); timerStart(f.sec, f.label, rest); return; }
+  timerStop(); finishedUntil = Date.now() + 4000; if (S?.settings.sound) beep(); if (navigator.vibrate) navigator.vibrate([300, 120, 300]); updTimer(); setTimeout(updTimer, 4100); }
 function updTimer() {
   const el = $('#timer');
   const running = !!S?.timer, done = S && Date.now() < finishedUntil;
@@ -1182,7 +1199,7 @@ function updTimer() {
   const prog = running ? Math.min(1, Math.max(0, 1 - rem / S.timer.dur)) : 1;
   const C = 2 * Math.PI * 15;
   el.innerHTML = `<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" stroke="var(--fill)"/><circle cx="18" cy="18" r="15" stroke="${done ? 'var(--green)' : 'var(--accent)'}" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - prog)}"/></svg>` +
-    (done ? `<div class="done">Weiter geht's! 💪</div>` : `<div class="t">${mmss(rem)}</div><button class="pill" data-act="tAdd" data-s="-15">−15</button><button class="pill" data-act="tAdd" data-s="30">+30</button><button class="pill" data-act="tStop" aria-label="Timer stoppen">✕</button>`);
+    (done ? `<div class="done">Weiter geht's! 💪</div>` : `<div class="t">${mmss(rem)}${S.timer.label ? `<small>${esc(S.timer.label)}</small>` : ''}</div><button class="pill" data-act="tAdd" data-s="-15">−15</button><button class="pill" data-act="tAdd" data-s="30">+30</button><button class="pill" data-act="tStop" aria-label="Timer stoppen">✕</button>`);
 }
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
@@ -1420,7 +1437,9 @@ const ACT = {
     save(); render(); toast(msg); openStretch(run.id);
   },
   stretchDone() { const r = S.runs.find(x => x.id === modalState.rid); if (r) r.stretched = true; save(); closeModal(); render(); toast('Gedehnt ✓ Gut für Knie und Waden.'); },
-  stabiTick(el) { const i = Number(el.dataset.i); stabiChecks.has(i) ? stabiChecks.delete(i) : stabiChecks.add(i); el.classList.toggle('on', stabiChecks.has(i)); },
+  stabiTick(el) { const i = Number(el.dataset.i); stabiChecks.has(i) ? stabiChecks.delete(i) : stabiChecks.add(i); el.closest('.stabi').classList.toggle('on', stabiChecks.has(i)); },
+  exTimer(el) { const x = (el.dataset.l === 'stretch' ? STRETCH : STABI)[Number(el.dataset.i)]; timerQueue([{ sec: 5, label: 'Gleich geht\'s los: ' + x.n, pause: true }, ...exQueue(x)]); },
+  exAll(el) { const L = el.dataset.l === 'stretch' ? STRETCH : STABI; const q = []; L.forEach(x => { q.push({ sec: 10, label: 'Nächste: ' + x.n, pause: true }); q.push(...exQueue(x)); }); timerQueue(q); },
   stabiDone() { S.stabi.push({ id: uid(), date: Date.now() }); stabiChecks.clear(); save(); location.hash = '#run'; toast('Knie-Stabi erledigt 💪'); },
   delStabi(el) { if (!confirm('Eintrag löschen?')) return; S.stabi = S.stabi.filter(x => x.id !== el.dataset.id); save(); render(); },
   addBody() { openBody(); },
