@@ -32,6 +32,7 @@ const DEFAULT_EX = [
 // Laufplan aus dem Kalorien-Chat: erst Intervalle, dann am Stück bis 10 km
 const STAGES = [
   { t: '4 × 6 Min. laufen, je 1 Min. gehen', run: 24 },
+  { t: '5 × 6 Min. laufen, je 1 Min. gehen', run: 30 },
   { t: '3 × 8 Min. laufen, je 1 Min. gehen', run: 24 },
   { t: '2 × 12 Min. laufen, 1 Min. gehen', run: 24 },
   { t: '20 Min. am Stück', run: 20 }, { t: '25 Min. am Stück', run: 25 }, { t: '30 Min. am Stück', run: 30, goal: 'Zwischenziel' },
@@ -97,6 +98,13 @@ function normalize(d) {
     if (!ex) d.exercises.push({ ...newExercise(name, ts, mn, mx, inc, g), createdAt: 1 + i });
     else if (ex.group === undefined) ex.group = g;
   });
+  // Laufplan v2: Stufe „5 × 6 Min.“ nach „4 × 6 Min.“ eingefügt, gespeicherte Stufen verschieben
+  if (!d.runPlanV) {
+    if (d.run.stage >= 1) d.run.stage++;
+    else if (!d.runs.length) d.run.stage = 1;   // laut Florian ist er schon bei 5 × 6 Min.
+    d.runs.forEach(r => { if (r.stage >= 1) r.stage++; });
+    d.runPlanV = 2;
+  }
   d.v = 2;
   return d;
 }
@@ -330,7 +338,7 @@ function sessions(exId, excludeWid) {
   const valid = new Set(S.workouts.map(w => w.id));
   const groups = {};
   for (const s of S.sets) {
-    if (s.exId !== exId || s.wId === excludeWid || !valid.has(s.wId)) continue;
+    if (s.exId !== exId || s.wId === excludeWid || !valid.has(s.wId) || s.drop) continue;
     (groups[s.wId] = groups[s.wId] || []).push(s);
   }
   return Object.values(groups).map(g => g.sort((a, b) => a.date - b.date)).sort((a, b) => b[0].date - a[0].date);
@@ -380,7 +388,8 @@ function workoutSummary(w) {
   const sets = workoutSets(w);
   const exCount = new Set(sets.map(s => s.exId)).size;
   const vol = sets.reduce((a, s) => a + s.weight * s.reps, 0);
-  const parts = [`${exCount} Übungen`, `${sets.length} Sätze`, `${int(vol)} kg Volumen`];
+  const nd = sets.filter(s => s.drop).length;
+  const parts = [`${exCount} Übungen`, `${sets.length - nd} Sätze${nd ? ` + ${nd} Drop` : ''}`, `${int(vol)} kg Volumen`];
   if (w.endDate) parts.push('⏱ ' + durTxt(w.endDate - w.date));
   return parts.join(' · ');
 }
@@ -697,8 +706,10 @@ function vWorkout(id) {
 }
 
 function exerciseCard(ex, w) {
-  const cur = S.sets.filter(s => s.wId === w.id && s.exId === ex.id).sort((a, b) => a.date - b.date);
+  const all = S.sets.filter(s => s.wId === w.id && s.exId === ex.id).sort((a, b) => a.date - b.date);
+  const cur = all.filter(s => !s.drop);
   const last = sessions(ex.id, w.id)[0];
+  const lastDrops = last ? S.sets.filter(s => s.drop && s.wId === last[0].wId && s.exId === ex.id) : [];
   const sug = suggestion(ex, w.id);
   const dk = w.id + ex.id;
   if (!drafts[dk]) {
@@ -710,17 +721,25 @@ function exerciseCard(ex, w) {
   const ic = { up: '⬆︎', down: '⬇︎', hold: '＝' };
   let h = `<div class="sec flex"><b>${esc(ex.name)}</b><span>${cur.length}/${ex.targetSets} · ${ex.repMin}–${ex.repMax} Wdh. <button class="x" data-act="rmEx" data-ex="${ex.id}" aria-label="Aus Training entfernen">⋯</button></span></div><div class="card">`;
   if (last) h += `<div class="row"><div class="grow"><div class="sub">Letztes Mal · ${relDay(last[0].date)}</div>
-      <div class="num">${last.map(s => `${fmt(s.weight, 2)}×${s.reps}`).join('&nbsp;&nbsp; ')}</div></div></div>`;
+      <div class="num">${last.map(s => `${fmt(s.weight, 2)}×${s.reps}`).join('&nbsp;&nbsp; ')}${lastDrops.length ? `&nbsp;&nbsp; <span class="muted">↘︎ ${lastDrops.map(s => `${fmt(s.weight, 2)}×${s.reps}`).join(' ')}</span>` : ''}</div></div></div>`;
   else h += `<div class="row sub">Erstes Mal diese Übung. Wähle ein Gewicht, mit dem du ${ex.repMin} bis ${ex.repMax} saubere Wdh. schaffst.</div>`;
   if (sug) h += `<div class="row suggest ${col[sug.kind]}"><span>${ic[sug.kind]}</span><span>${esc(sug.text)}</span></div>`;
-  cur.forEach((s, i) => {
+  let n = 0;
+  all.forEach(s => {
+    if (s.drop) { h += `<div class="row drop"><span class="muted">↘︎</span><div class="grow muted">Dropsatz</div>
+      <span class="num">${kg(s.weight)} × ${s.reps}</span><button class="x" data-act="delSet" data-id="${s.id}" aria-label="Dropsatz löschen">×</button></div>`; return; }
+    n++;
     const flag = s.reps < ex.repMin ? ' <span class="orange sub">(unter Ziel)</span>' : s.reps >= ex.repMax ? ' <span class="green sub">(oben ✓)</span>' : '';
-    h += `<div class="row"><span class="green">✓</span><div class="grow">Satz ${i + 1}${flag}</div>
+    h += `<div class="row"><span class="green">✓</span><div class="grow">Satz ${n}${flag}</div>
       <span class="num">${kg(s.weight)} × ${s.reps}</span><button class="x" data-act="delSet" data-id="${s.id}" aria-label="Satz löschen">×</button></div>`;
   });
   h += `<div class="row setin"><div class="w"><input class="field" inputmode="decimal" placeholder="kg" value="${esc(d.w)}" data-draft="${dk}"> kg</div>
       <div class="stepper"><button data-act="reps" data-k="${dk}" data-d="-1">−</button><b class="num" style="min-width:64px;text-align:center">${d.r} Wdh.</b><button data-act="reps" data-k="${dk}" data-d="1">+</button></div></div>
-    <div class="row"><button class="btn" data-act="logSet" data-ex="${ex.id}" data-w="${w.id}" ${parseNum(d.w) == null ? 'disabled' : ''}>✓ Satz ${cur.length + 1} speichern + Pause</button></div></div>`;
+    ${d.drop ? `<div class="row"><button class="btn orangebtn" data-act="logSet" data-ex="${ex.id}" data-w="${w.id}" ${parseNum(d.w) == null ? 'disabled' : ''}>↘︎ Dropsatz speichern</button></div>
+      <div class="row" style="justify-content:center"><button data-act="dropMode" data-k="${dk}" data-ex="${ex.id}">Abbrechen</button></div>`
+    : `<div class="row"><button class="btn" data-act="logSet" data-ex="${ex.id}" data-w="${w.id}" ${parseNum(d.w) == null ? 'disabled' : ''}>✓ Satz ${cur.length + 1} speichern + Pause</button></div>
+      ${all.length ? `<div class="row" style="justify-content:center"><button data-act="dropMode" data-k="${dk}" data-ex="${ex.id}">↘︎ Dropsatz anhängen</button></div>` : ''}`}</div>`;
+  if (d.drop) h = h.replace('<div class="row setin">', `<div class="row sub orange" style="padding-bottom:0">Dropsatz: Gewicht runter und direkt ohne Pause weitermachen bis kurz vor Schluss.</div><div class="row setin">`);
   return h;
 }
 
@@ -735,7 +754,7 @@ function vHistory(id) {
   if (w.endDate) h += `<div class="sub" style="margin:2px 0 0 2px">${timeStr(w.date)}–${timeStr(w.endDate)} Uhr${(() => { const b = S.body.find(x => x.weight && dayKey(x.date) === dayKey(w.date)); return b ? ` · ⚖️ ${fmt(b.weight)} kg` : ''; })()}</div>`;
   if (!groups.length) h += `<div class="card" style="margin-top:16px"><div class="row muted">Keine Sätze gespeichert.</div></div>`;
   for (const g of groups) h += sec(esc(exById(g.exId)?.name || 'Gelöschte Übung')) + `<div class="card">` +
-    g.sets.map((s, i) => `<div class="row"><div class="grow muted">Satz ${i + 1}</div><span class="num">${kg(s.weight)} × ${s.reps}</span></div>`).join('') + `</div>`;
+    (() => { let n = 0; return g.sets.map(s => `<div class="row ${s.drop ? 'drop' : ''}"><div class="grow muted">${s.drop ? '↘︎ Dropsatz' : 'Satz ' + (++n)}</div><span class="num">${kg(s.weight)} × ${s.reps}</span></div>`).join(''); })() + `</div>`;
   h += `<div style="margin-top:28px"><button class="btn danger" data-act="delWorkout" data-id="${w.id}">Training löschen</button></div>`;
   return h;
 }
@@ -778,7 +797,8 @@ function vRun() {
   h += `<div class="card"><div class="stat"><div class="sub">Nächster Lauf · Stufe ${st + 1} von ${STAGES.length}</div><div class="big-num">${s.t}</div>
     <div class="sub" style="margin-top:6px">5 Min. einlaufen (gehen) + ${s.run} Min. laufen + 5 Min. auslaufen · ca. ${fmt(runKm(s.run))} km bei ${fmt(S.settings.pace)} km/h</div>
     <div class="${ra.ok ? 'green' : 'orange'}" style="margin-top:8px;font-weight:600">${ra.text}</div></div>
-    <div class="row"><button class="btn" data-act="logRun">✓ Lauf geschafft – eintragen</button></div></div>`;
+    <div class="row"><button class="btn" data-act="logRun">✓ Lauf geschafft – eintragen</button></div>
+    <div class="row" style="flex-direction:column;align-items:stretch;gap:6px"><div class="sub">Stimmt die Stufe nicht? Hier ändern:</div><select class="field" style="width:100%" data-runstage>${STAGES.map((x, i) => `<option value="${i}" ${i === st ? 'selected' : ''}>${i + 1}. ${x.t}</option>`).join('')}</select></div></div>`;
   if (s.run >= 40) h += foot('Bei den langen Läufen gern auf 8,5–8,8 km/h runtergehen. Länger und lockerer bringt für die 10 km mehr als schneller.');
   const si = stabiInfo();
   h += sec('Knie-Stabi') + `<div class="card"><a class="tile" href="#stabi"><span class="badge b-green">🦵</span><div class="grow"><div class="ttl" style="color:var(--text)">Kräftigung gegen Läuferknie</div><div class="sub ${si.due ? 'orange' : 'green'}">${esc(si.text)} · ${si.week}× diese Woche (Ziel 2–3×)</div></div></a></div>`;
@@ -792,8 +812,7 @@ function vRun() {
     h += sec('Verlauf') + `<div class="card">` + runs.map(r => `<div class="row"><div class="grow"><div>${esc(STAGES[r.stage]?.t || r.minutes + ' Min.')}</div><div class="sub">${dateShort(r.date)} · ${feelTxt[r.feel] || ''}${kneeTxt[r.knee] || ''}${r.stretched ? ' · gedehnt 🧘' : ''}</div></div>
       <span class="num">${fmt(r.km)} km</span><button class="x" data-act="delRun" data-id="${r.id}" aria-label="Löschen">×</button></div>`).join('') + `</div>`;
   }
-  h += sec('Einstellungen') + `<div class="card">` + stepper('Tempo', 'settings:pace', fmt(S.settings.pace) + ' km/h') +
-    `<div class="row" style="flex-direction:column;align-items:stretch;gap:6px"><div>Aktuelle Stufe (falls du schon weiter bist)</div><select class="field" style="width:100%" data-runstage>${STAGES.map((x, i) => `<option value="${i}" ${i === st ? 'selected' : ''}>${i + 1}. ${x.t}</option>`).join('')}</select></div></div>`;
+  h += sec('Einstellungen') + `<div class="card">` + stepper('Tempo', 'settings:pace', fmt(S.settings.pace) + ' km/h') + `</div>`;
   return h;
 }
 
@@ -1053,7 +1072,7 @@ function vSettings() {
       <div class="row"><button data-act="export">Verschlüsselte Sicherung als Datei</button></div>
       <div class="row"><button data-act="import">Sicherung aus Datei laden</button><input type="file" id="importFile" accept="application/json,.json" hidden></div>
       <div class="row"><button class="red" data-act="wipe">Alle Daten auf diesem Gerät löschen</button></div></div>` +
-    `<div class="foot" style="text-align:center;margin-top:24px">FitTrack Web · Version 3.3</div>`;
+    `<div class="foot" style="text-align:center;margin-top:24px">FitTrack Web · Version 3.5</div>`;
 }
 
 // ---------- Modals ----------
@@ -1127,7 +1146,7 @@ function openFinish(wid) {
   openModal(`<div class="actions"><h3>Training beenden?</h3>
     <div class="card" style="text-align:left"><div class="row"><div class="grow">⏱ Dauer</div><b class="num">${durTxt(Date.now() - w.date)}</b></div>
       <div class="row"><div class="grow muted">Start ${timeStr(w.date)} · Ende ${timeStr(Date.now())}</div></div>
-      <div class="row"><div class="grow">Sätze</div><span class="num">${sets.length} · ${int(vol)} kg Volumen</span></div>
+      <div class="row"><div class="grow">Sätze</div><span class="num">${sets.filter(x => !x.drop).length}${sets.some(x => x.drop) ? ` + ${sets.filter(x => x.drop).length} Drop` : ''} · ${int(vol)} kg Volumen</span></div>
       ${todayB?.weight ? `<div class="row"><div class="grow">⚖️ Gewicht heute</div><span class="num">${fmt(todayB.weight)} kg</span></div>`
         : `<div class="row"><div class="grow">⚖️ Gewicht <span class="sub">(optional)</span></div><input class="field" id="b_weight" inputmode="decimal" placeholder="${lb ? fmt(lb.weight) : 'kg'}"><span class="muted">kg</span></div>`}</div>
     <button class="btn" data-act="saveWorkout">Training speichern</button>
@@ -1256,7 +1275,7 @@ function route() { const [v, id] = location.hash.slice(1).split('/'); return { v
 const TAB = { home: 'home', settings: 'home', sleep: 'home', training: 'training', workout: 'training', history: 'training', exercises: 'training', exercise: 'training', run: 'run', stabi: 'run', body: 'home', nutrition: 'nutrition', week: 'nutrition', diary: 'diary', diarylist: 'diary', diarystats: 'diary', topics: 'diary' };
 function render() {
   const tabbar = $('#tabbar');
-  if (!S) { tabbar.hidden = true; $('#app').innerHTML = vLock(); setTimeout(() => $('#l_pw')?.focus(), 50); return; }
+  if (!S) { tabbar.hidden = true; $('#app').innerHTML = vLock(); setTimeout(() => { if (!document.activeElement?.matches('input')) ($('#l_code') || $('#l_token') || $('#l_pw'))?.focus(); }, 50); return; }
   tabbar.hidden = false;
   const { v, id } = route();
   const views = { home: vHome, training: vTraining, workout: () => vWorkout(id), history: () => vHistory(id), exercises: vExercises, exercise: () => vExercise(id), run: vRun, stabi: vStabi, body: vBody, nutrition: vNutrition, week: vWeek, sleep: vSleep, settings: vSettings, diary: () => vDiary(id), diarylist: () => vDiaryList(id), diarystats: vDiaryStats, topics: vTopics };
@@ -1446,8 +1465,18 @@ const ACT = {
   logSet(el) {
     const ex = exById(el.dataset.ex), d = drafts[el.dataset.w + ex.id], weight = parseNum(d.w);
     if (weight == null) return;
-    S.sets.push({ id: uid(), exId: ex.id, wId: el.dataset.w, weight, reps: d.r, date: Date.now() });
+    const isDrop = !!d.drop;
+    S.sets.push({ id: uid(), exId: ex.id, wId: el.dataset.w, weight, reps: d.r, date: Date.now(), ...(isDrop ? { drop: true } : {}) });
+    if (isDrop) { d.drop = false; if (d.main) d.w = d.main; d.main = null; }
     save(); document.activeElement?.blur?.(); timerStart(ex.rest > 0 ? ex.rest : S.settings.defaultRest); render();
+    if (isDrop) toast('Dropsatz gespeichert ↘︎ Jetzt Pause.');
+  },
+  dropMode(el) {
+    const d = drafts[el.dataset.k], ex = exById(el.dataset.ex);
+    if (d.drop) { d.drop = false; if (d.main) d.w = d.main; d.main = null; return render(); }
+    const lastW = parseNum(d.w) || 0;
+    d.drop = true; d.main = d.w; d.w = lastW ? fmt(roundTo(lastW * 0.8, ex.inc || 2.5), 2) : '';
+    timerStop(); render();
   },
   delSet(el) { if (!confirm('Satz löschen?')) return; S.sets = S.sets.filter(s => s.id !== el.dataset.id); save(); render(); },
   restNow() { timerStart(S.settings.defaultRest); },
@@ -1575,7 +1604,7 @@ document.addEventListener('change', async e => {
   const t = e.target;
   if (t.dataset.exname) { const ex = exById(t.dataset.exname), n = t.value.trim(); if (n) { ex.name = n; save(); render(); } }
   if (t.dataset.exgroup) { exById(t.dataset.exgroup).group = t.value; save(); render(); }
-  if (t.dataset.runstage !== undefined) { S.run.stage = Number(t.value); save(); render(); }
+  if (t.dataset.runstage !== undefined) { S.run.stage = Number(t.value); save(); render(); toast('Stufe geändert: ' + STAGES[S.run.stage].t); }
   if (t.dataset.toggle) { S.settings[t.dataset.toggle] = t.checked; save(); syncWakeLock(); }
   if (t.id === 'importFile' && t.files[0]) {
     try {

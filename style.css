@@ -226,3 +226,6 @@ body.timer-on #app { padding-bottom: 120px; }
 
 @keyframes flashbg { 0%, 100% { box-shadow: inset 0 0 0 0 transparent; } 20%, 60% { box-shadow: inset 0 0 0 14px var(--green); } }
 body.flash::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 50; animation: flashbg 1.2s ease-out; }
+
+.row.drop { padding-left: 34px; }
+.btn.orangebtn { background: var(--orange); }
