@@ -1,9 +1,10 @@
 # FitTrack (Web-App)
 
-Persönlicher Fitness-Tracker als Web-App für das iPhone: Training mit Steigerungs-Empfehlung und Pausen-Timer, Kalorien und Protein zählen mit Wochenüberblick und Tipps, Schlaf eintragen.
+Persönlicher Fitness-Tracker als Web-App für das iPhone: Trainingsplan mit Rotation und Steigerungs-Empfehlung, Pausen-Timer, Laufplan bis 10 km, Kalorien und Eiweiß mit Wochenüberblick und Tipps, Schlaf, Gefühlstagebuch.
 
-- Läuft komplett im Browser, keine Installation, kein Konto.
-- Alle Daten bleiben lokal auf dem Gerät (localStorage). Backup über Einstellungen → Datensicherung.
+- Passwortgeschützt. Alle Daten werden mit dem Passwort verschlüsselt (AES-GCM, PBKDF2) und lokal gespeichert.
+- Optional automatisches, verschlüsseltes Backup in ein privates GitHub-Repo.
+- Dieses öffentliche Repo enthält nur den Programmcode, keine persönlichen Daten.
 - Funktioniert offline, sobald die Seite einmal geladen wurde.
 
 ## Aufs iPhone holen

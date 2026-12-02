@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>FitTrack</title>
-<meta name="description" content="Training, Ernährung und Schlaf tracken. Alle Daten bleiben auf deinem Gerät.">
+<meta name="description" content="Training, Laufen, Ernährung, Schlaf und Tagebuch. Passwortgeschützt, Daten verschlüsselt.">
+<meta name="robots" content="noindex">
 <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -19,13 +20,15 @@
 <body>
 <main id="app"></main>
 <div id="timer" hidden></div>
-<nav id="tabbar">
+<nav id="tabbar" hidden>
+  <a href="#home" data-tab="home"><svg viewBox="0 0 24 24"><path d="M12 3 2.5 11h2.5v9h5.5v-6h3v6H19v-9h2.5z"/></svg><span>Heute</span></a>
   <a href="#training" data-tab="training"><svg viewBox="0 0 24 24"><path d="M2 10h2V8h2v8H4v-2H2zM20 10h2v4h-2v2h-2V8h2zM7 6h3v12H7zM14 6h3v12h-3zM10 11h4v2h-4z"/></svg><span>Training</span></a>
-  <a href="#nutrition" data-tab="nutrition"><svg viewBox="0 0 24 24"><path d="M7 2v9a2 2 0 0 1-2 2v9H3v-9a2 2 0 0 1-2-2V2h1.5v6h1V2h1.5v6h1V2zM17 2c2.2 0 4 2.7 4 7 0 2.4-1 4-2.5 4.6V22h-2.5V2z"/></svg><span>Ernährung</span></a>
-  <a href="#sleep" data-tab="sleep"><svg viewBox="0 0 24 24"><path d="M20 15.3A8.5 8.5 0 0 1 8.7 4 8.5 8.5 0 1 0 20 15.3z"/></svg><span>Schlaf</span></a>
-  <a href="#settings" data-tab="settings"><svg viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.7a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.4-2.7a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5A3.5 3.5 0 1 1 13 8.5a3.5 3.5 0 0 1 0 7z"/></svg><span>Einstellungen</span></a>
+  <a href="#run" data-tab="run"><svg viewBox="0 0 24 24"><path d="M13.5 5.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM9.8 8.9 7 23h2.1l1.8-8 2.1 2v6h2v-7.5l-2.1-2 .6-3A7.3 7.3 0 0 0 19 13v-2a5.2 5.2 0 0 1-4.4-2.5l-1-1.6a2 2 0 0 0-2.4-.8L6 8.3V13h2V9.6z"/></svg><span>Laufen</span></a>
+  <a href="#nutrition" data-tab="nutrition"><svg viewBox="0 0 24 24"><path d="M7 2v9a2 2 0 0 1-2 2v9H3v-9a2 2 0 0 1-2-2V2h1.5v6h1V2h1.5v6h1V2zM17 2c2.2 0 4 2.7 4 7 0 2.4-1 4-2.5 4.6V22h-2.5V2z"/></svg><span>Essen</span></a>
+  <a href="#diary" data-tab="diary"><svg viewBox="0 0 24 24"><path d="M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm2 4v2h8V6zm0 4v2h8v-2zm0 4v2h5v-2z"/></svg><span>Tagebuch</span></a>
 </nav>
 <div id="modal" hidden></div>
+<div id="toast" hidden></div>
 <script src="app.js"></script>
 </body>
 </html>
