@@ -229,3 +229,11 @@ body.flash::after { content: ""; position: fixed; inset: 0; pointer-events: none
 
 .row.drop { padding-left: 34px; }
 .btn.orangebtn { background: var(--orange); }
+
+.edset { gap: 6px; }
+.edset .field { width: 64px; padding: 6px 6px; }
+.edset .field.reps { width: 44px; }
+.edset .grow { min-width: 52px; }
+.edset.drop { padding-left: 16px; }
+.edset .grow { white-space: nowrap; }
+.sec .x[data-act=rmExW] { font-size: 15px; color: var(--red); }
