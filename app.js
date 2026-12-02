@@ -381,7 +381,7 @@ function workoutSummary(w) {
   const exCount = new Set(sets.map(s => s.exId)).size;
   const vol = sets.reduce((a, s) => a + s.weight * s.reps, 0);
   const parts = [`${exCount} Übungen`, `${sets.length} Sätze`, `${int(vol)} kg Volumen`];
-  if (w.endDate) parts.push(`${Math.round((w.endDate - w.date) / 60000)} min`);
+  if (w.endDate) parts.push('⏱ ' + durTxt(w.endDate - w.date));
   return parts.join(' · ');
 }
 const doneWorkouts = () => S.workouts.filter(w => w.endDate).sort((a, b) => b.date - a.date);
@@ -688,6 +688,7 @@ function vWorkout(id) {
     back: ['#training', 'Training'], small: true,
     right: `<button data-act="restNow">⏱ ${mmss(S.settings.defaultRest)}</button><button data-act="finish"><b>Beenden</b></button>`
   });
+  html += `<div class="sub" style="margin:-6px 0 8px 2px">⏱ Läuft seit ${timeStr(w.date)} · <b data-since="${w.date}">${durTxt(Date.now() - w.date)}</b></div>`;
   if (w.type === 'legs') html += `<div class="warnline" style="margin:-6px 0 8px 2px">Knie-Tipp: Kniebeuge und Beinpresse nur so tief und schwer, wie es schmerzfrei geht.</div>`;
   if (!exs.length) html += `<div class="card"><div class="hint muted">Füge deine erste Übung hinzu. Du siehst dann direkt, was du letztes Mal gemacht hast.</div></div>`;
   for (const ex of exs) html += exerciseCard(ex, w);
@@ -731,6 +732,7 @@ function vHistory(id) {
   for (const s of sets) { let g = groups.find(x => x.exId === s.exId); if (!g) groups.push(g = { exId: s.exId, sets: [] }); g.sets.push(s); }
   let h = pageHead(dateShort(w.date), { back: ['#training', 'Training'], small: true });
   h += `<div class="sub" style="margin:-6px 0 0 2px">${w.type ? TYPES[w.type].name + ' · ' : ''}${workoutSummary(w)}</div>`;
+  if (w.endDate) h += `<div class="sub" style="margin:2px 0 0 2px">${timeStr(w.date)}–${timeStr(w.endDate)} Uhr${(() => { const b = S.body.find(x => x.weight && dayKey(x.date) === dayKey(w.date)); return b ? ` · ⚖️ ${fmt(b.weight)} kg` : ''; })()}</div>`;
   if (!groups.length) h += `<div class="card" style="margin-top:16px"><div class="row muted">Keine Sätze gespeichert.</div></div>`;
   for (const g of groups) h += sec(esc(exById(g.exId)?.name || 'Gelöschte Übung')) + `<div class="card">` +
     g.sets.map((s, i) => `<div class="row"><div class="grow muted">Satz ${i + 1}</div><span class="num">${kg(s.weight)} × ${s.reps}</span></div>`).join('') + `</div>`;
@@ -1051,7 +1053,7 @@ function vSettings() {
       <div class="row"><button data-act="export">Verschlüsselte Sicherung als Datei</button></div>
       <div class="row"><button data-act="import">Sicherung aus Datei laden</button><input type="file" id="importFile" accept="application/json,.json" hidden></div>
       <div class="row"><button class="red" data-act="wipe">Alle Daten auf diesem Gerät löschen</button></div></div>` +
-    `<div class="foot" style="text-align:center;margin-top:24px">FitTrack Web · Version 3.2</div>`;
+    `<div class="foot" style="text-align:center;margin-top:24px">FitTrack Web · Version 3.3</div>`;
 }
 
 // ---------- Modals ----------
@@ -1105,14 +1107,29 @@ function openSleep() {
       <div class="row"><div class="grow">Wie erholt? <span class="sub">(optional)</span></div><div id="s_q" style="font-size:24px;letter-spacing:4px">${[1, 2, 3, 4, 5].map(i => `<button data-act="sleepQ" data-q="${i}" class="muted">☆</button>`).join('')}</div></div></div>
     ${foot('Gibt es für den Tag schon einen Eintrag, wird er ersetzt.')}<div style="margin-top:16px"><button class="btn" data-act="saveSleep">Speichern</button></div>`);
 }
+function openStart(t) {
+  modalState = { type: 'start', t };
+  const lb = bodySorted().find(x => x.weight);
+  const todayB = S.body.find(x => dayKey(x.date) === dayKey(Date.now()));
+  openModal(`<div class="bar"><button data-act="close">Abbrechen</button><b>${esc(TYPES[t]?.name || 'Freies Training')}</b><span style="width:70px"></span></div>
+    <div class="foot" style="margin-top:0">Trag dein Gewicht ein, bevor es losgeht. Ab „Start“ misst die App die Zeit, bis du auf „Beenden“ tippst.</div>
+    <div class="card"><div class="row"><div class="grow">⚖️ Gewicht</div><input class="field" id="b_weight" inputmode="decimal" placeholder="${lb ? fmt(lb.weight) : 'kg'}" value="${todayB?.weight ? fmt(todayB.weight) : ''}"><span class="muted">kg</span></div>
+      <div class="row"><div class="grow">📏 Bauchumfang <span class="sub">(optional)</span></div><input class="field" id="b_waist" inputmode="decimal" placeholder="cm" value="${todayB?.waist ? fmt(todayB.waist) : ''}"><span class="muted">cm</span></div></div>
+    <div style="margin-top:16px;display:grid;gap:10px"><button class="btn" data-act="beginWorkout" data-weigh="1">⏱ Start</button>
+    <button class="btn grey" data-act="beginWorkout">Ohne Wiegen starten</button></div>`);
+}
+const durTxt = ms => { const m = Math.max(0, Math.round(ms / 60000)); return m >= 60 ? `${Math.floor(m / 60)} h ${pad2(m % 60)} min` : `${m} min`; };
 function openFinish(wid) {
   modalState = { type: 'finish', wid };
   const lb = bodySorted().find(x => x.weight);
   const todayB = S.body.find(x => dayKey(x.date) === dayKey(Date.now()));
+  const w = woById(wid), sets = workoutSets(w), vol = sets.reduce((a, x) => a + x.weight * x.reps, 0);
   openModal(`<div class="actions"><h3>Training beenden?</h3>
-    <div class="card" style="text-align:left"><div class="row"><div class="grow">⚖️ Gewicht <span class="sub">(optional)</span></div><input class="field" id="b_weight" inputmode="decimal" placeholder="${lb ? fmt(lb.weight) : 'kg'}" value="${todayB?.weight ? fmt(todayB.weight) : ''}"><span class="muted">kg</span></div>
-      <div class="row"><div class="grow">📏 Bauchumfang <span class="sub">(optional)</span></div><input class="field" id="b_waist" inputmode="decimal" placeholder="cm" value="${todayB?.waist ? fmt(todayB.waist) : ''}"><span class="muted">cm</span></div></div>
-    <div class="foot" style="margin:0 0 6px;text-align:left">Am besten morgens nüchtern wiegen. 1–2× pro Woche reicht.</div>
+    <div class="card" style="text-align:left"><div class="row"><div class="grow">⏱ Dauer</div><b class="num">${durTxt(Date.now() - w.date)}</b></div>
+      <div class="row"><div class="grow muted">Start ${timeStr(w.date)} · Ende ${timeStr(Date.now())}</div></div>
+      <div class="row"><div class="grow">Sätze</div><span class="num">${sets.length} · ${int(vol)} kg Volumen</span></div>
+      ${todayB?.weight ? `<div class="row"><div class="grow">⚖️ Gewicht heute</div><span class="num">${fmt(todayB.weight)} kg</span></div>`
+        : `<div class="row"><div class="grow">⚖️ Gewicht <span class="sub">(optional)</span></div><input class="field" id="b_weight" inputmode="decimal" placeholder="${lb ? fmt(lb.weight) : 'kg'}"><span class="muted">kg</span></div>`}</div>
     <button class="btn" data-act="saveWorkout">Training speichern</button>
     <button class="btn danger" data-act="discardWorkout">Training verwerfen</button><button class="btn grey" data-act="close">Abbrechen</button></div>`);
 }
@@ -1170,17 +1187,33 @@ function openChangePw() {
 // ---------- Pausen-Timer ----------
 let ticker = null, finishedUntil = 0, actx = null;
 function unlockAudio() {
-  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume();
-    const b = actx.createBuffer(1, 1, 22050), src = actx.createBufferSource(); src.buffer = b; src.connect(actx.destination); src.start(0); } catch (e) { /* kein Audio */ }
+  try {
+    // iOS: kurzer Ton, der andere Audio-Wiedergabe nur leiser macht und auch im Lautlos-Modus klingen darf
+    if (navigator.audioSession && navigator.audioSession.type !== 'transient') navigator.audioSession.type = 'transient';
+    if (!actx || actx.state === 'closed') actx = new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state !== 'running') actx.resume();
+    const b = actx.createBuffer(1, 1, 22050), src = actx.createBufferSource(); src.buffer = b; src.connect(actx.destination); src.start(0);
+  } catch (e) { /* kein Audio */ }
+}
+// Jeder Tipp hält den Ton bereit (iOS pausiert Audio nach dem Sperren oder im Hintergrund)
+['touchend', 'click'].forEach(ev => document.addEventListener(ev, () => { if (!actx || actx.state !== 'running') unlockAudio(); }, { passive: true }));
+function playBeep() {
+  const t0 = actx.currentTime + .03;
+  [0, .3, .6].forEach((t, i) => {
+    const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = i === 2 ? 1320 : 880; o.type = 'square';
+    g.gain.setValueAtTime(0.0001, t0 + t); g.gain.exponentialRampToValueAtTime(0.5, t0 + t + .02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + t + (i === 2 ? .5 : .22)); o.connect(g); g.connect(actx.destination);
+    o.start(t0 + t); o.stop(t0 + t + .55);
+  });
 }
 function beep() {
-  if (!actx) return;
-  try { if (actx.state === 'suspended') actx.resume();
-    [0, .28, .56].forEach((t, i) => { const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = i === 2 ? 1320 : 880; o.type = 'sine';
-      g.gain.setValueAtTime(0.0001, actx.currentTime + t); g.gain.exponentialRampToValueAtTime(0.6, actx.currentTime + t + .02);
-      g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + t + (i === 2 ? .45 : .2)); o.connect(g); g.connect(actx.destination);
-      o.start(actx.currentTime + t); o.stop(actx.currentTime + t + .5); }); } catch (e) { /* egal */ }
+  flashScreen();
+  try {
+    if (!actx) unlockAudio();
+    if (actx.state === 'running') playBeep(); else actx.resume().then(playBeep, () => {});
+  } catch (e) { /* egal */ }
 }
+function flashScreen() { document.body.classList.remove('flash'); void document.body.offsetWidth; document.body.classList.add('flash'); setTimeout(() => document.body.classList.remove('flash'), 1300); }
 function timerStart(sec, label = '', queue = []) { unlockAudio(); S.timer = { end: Date.now() + sec * 1000, dur: sec, label, queue }; persistLocal(); finishedUntil = 0; startTick(); updTimer(); }
 function timerQueue(q) { if (!q.length) return; const [f, ...rest] = q; timerStart(f.sec, f.label, rest); }
 function timerAdd(sec) { if (!S.timer) return; const ne = S.timer.end + sec * 1000; if (ne <= Date.now()) return timerFinish(); S.timer.end = ne; S.timer.dur = Math.max(1, S.timer.dur + sec); persistLocal(); updTimer(); }
@@ -1388,8 +1421,18 @@ const ACT = {
   startWorkout(el) {
     const t = el.dataset.type || '';
     if (S.workouts.some(w => !w.endDate)) { location.hash = '#workout/' + S.workouts.find(w => !w.endDate).id; return; }
+    openStart(t);
+  },
+  beginWorkout(el) {
+    const t = modalState.t;
+    if (el.dataset.weigh) {
+      const wt = parseNum($('#b_weight').value), wa = parseNum($('#b_waist').value);
+      if (wt && (wt < 30 || wt > 250)) return toast('Das Gewicht sieht nicht richtig aus');
+      addBody(wt, wa);
+    }
+    unlockAudio();
     const w = { id: uid(), date: Date.now(), endDate: null, type: t, exIds: t ? typeExercises(t).map(e => e.id) : [] };
-    S.workouts.push(w); save(); location.hash = '#workout/' + w.id;
+    S.workouts.push(w); save(); closeModal(); location.hash = '#workout/' + w.id; toast('Training läuft ⏱ Die Zeit wird gemessen.');
   },
   pickEx() { openPicker(route().id); },
   pick(el) { woById(modalState.wid).exIds.push(el.dataset.ex); save(); closeModal(); render(); },
@@ -1559,3 +1602,6 @@ lastRoute = location.hash;
 if (!localStorage.getItem(EKEY)) lockMode = 'setup';
 render(); updTimer();
 if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+
+// Laufende Trainingsdauer aktualisieren
+setInterval(() => { document.querySelectorAll('[data-since]').forEach(el => { el.textContent = durTxt(Date.now() - Number(el.dataset.since)); }); }, 20000);
