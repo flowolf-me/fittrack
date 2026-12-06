@@ -1147,7 +1147,7 @@ function vSettings() {
       <div class="row"><button data-act="export">Verschlüsselte Sicherung als Datei</button></div>
       <div class="row"><button data-act="import">Sicherung aus Datei laden</button><input type="file" id="importFile" accept="application/json,.json" hidden></div>
       <div class="row"><button class="red" data-act="wipe">Alle Daten auf diesem Gerät löschen</button></div></div>` +
-    `<div class="foot" style="text-align:center;margin-top:24px">FitTrack Web · Version 3.8</div>`;
+    `<div class="foot" style="text-align:center;margin-top:24px">FitTrack Web · Version 3.9</div>`;
 }
 
 // ---------- Modals ----------
@@ -1336,7 +1336,7 @@ function beep() {
 }
 function flashScreen() { document.body.classList.remove('flash'); void document.body.offsetWidth; document.body.classList.add('flash'); setTimeout(() => document.body.classList.remove('flash'), 1300); }
 function timerStart(sec, label = '', queue = [], byTap = false) {
-  unlockAudio(); S.timer = { end: Date.now() + sec * 1000, dur: sec, label, queue }; persistLocal(); finishedUntil = 0; startTick(); updTimer(); pipPrepare();
+  unlockAudio(); S.timer = { end: Date.now() + sec * 1000, dur: sec, label, queue }; persistLocal(); finishedUntil = 0; startTick(); updTimer();
   if (byTap && S.settings.iosTimer && /iPhone|iPad/.test(navigator.userAgent)) {
     // iPhone-Timer über einen Kurzbefehl mitstarten: klingelt auch, wenn die App zu ist
     location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent(S.settings.iosShortcut || 'FitTrack Pause') + '&input=text&text=' + Math.round(sec);
@@ -1350,7 +1350,7 @@ function timerPause() {
 }
 function timerQueue(q) { if (!q.length) return; const [f, ...rest] = q; timerStart(f.sec, f.label, rest); }
 function timerAdd(sec) { if (!S.timer) return; if (S.timer.paused != null) { S.timer.paused = Math.max(1, S.timer.paused + sec); S.timer.dur = Math.max(1, S.timer.dur + sec); persistLocal(); return updTimer(); } const ne = S.timer.end + sec * 1000; if (ne <= Date.now()) return timerFinish(); S.timer.end = ne; S.timer.dur = Math.max(1, S.timer.dur + sec); persistLocal(); updTimer(); }
-function timerStop() { if (S) { S.timer = null; persistLocal(); } clearInterval(ticker); ticker = null; timerBig = false; updTimer(); pipStop(); }
+function timerStop() { if (S) { S.timer = null; persistLocal(); } clearInterval(ticker); ticker = null; timerBig = false; updTimer(); }
 function startTick() { clearInterval(ticker); ticker = setInterval(() => { if (S?.timer && S.timer.paused == null && Date.now() >= S.timer.end) timerFinish(); else updTimer(); }, 250); }
 function timerFinish() {
   if (S?.timer?.queue?.length) { const [f, ...rest] = S.timer.queue; if (S.settings.sound) beep(); if (navigator.vibrate) navigator.vibrate(250); timerStart(f.sec, f.label, rest); return; }
@@ -1368,7 +1368,6 @@ function updTimer() {
   el.hidden = !(running || done);
   document.body.classList.toggle('timer-on', !el.hidden);
   el.classList.toggle('big', !el.hidden && timerBig);
-  pipDraw();
   if (el.hidden) return;
   const ring = (r, w) => { const C = 2 * Math.PI * r; return `<circle cx="50" cy="50" r="${r}" stroke="var(--tring)" stroke-width="${w}"/><circle cx="50" cy="50" r="${r}" stroke="${done ? 'var(--green)' : 'var(--orange)'}" stroke-width="${w}" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * prog}" class="arc"/>`; };
   if (timerBig) {
@@ -1377,48 +1376,13 @@ function updTimer() {
       <div class="tb-ring"><svg viewBox="0 0 100 100">${ring(46, 2.2)}</svg>
         <div class="tb-in">${endAt ? `<div class="tb-end">🔔 ${endAt}</div>` : paused ? '<div class="tb-end">Pausiert</div>' : ''}
           <div class="tb-time">${done ? '0:00' : mmss(rem)}</div><div class="tb-lbl">${done ? 'Weiter geht\'s! 💪' : esc(S.timer.label || 'Satzpause')}</div></div></div>
-      <div class="tb-adj"><button data-act="tAdd" data-s="-15">−15 s</button><button data-act="tAdd" data-s="30">+30 s</button>${pipOk() ? '<button data-act="tPip">⧉ Bild-in-Bild</button>' : ''}</div>
+      <div class="tb-adj"><button data-act="tAdd" data-s="-15">−15 s</button><button data-act="tAdd" data-s="30">+30 s</button></div>
       <div class="tb-btns"><button class="tb-x" data-act="tStop" aria-label="Abbrechen">✕</button>${running ? `<button class="tb-p" data-act="tPause" aria-label="${paused ? 'Weiter' : 'Pause'}">${paused ? '▶' : 'Ⅱ'}</button>` : ''}</div>`;
     return;
   }
   const C = 2 * Math.PI * 15;
   el.innerHTML = `<button class="t-open" data-act="tBig" aria-label="Timer groß anzeigen"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" stroke="var(--fill)"/><circle cx="18" cy="18" r="15" stroke="${done ? 'var(--green)' : 'var(--accent)'}" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - prog)}"/></svg>` +
     (done ? `<div class="done">Weiter geht's! 💪</div></button>` : `<div class="t">${mmss(rem)}${paused ? ' Ⅱ' : ''}${S.timer.label ? `<small>${esc(S.timer.label)}</small>` : ''}</div></button><button class="pill" data-act="tAdd" data-s="-15">−15</button><button class="pill" data-act="tAdd" data-s="30">+30</button><button class="pill" data-act="tStop" aria-label="Timer stoppen">✕</button>`);
-}
-// ---------- Bild-in-Bild: Timer als Video aus einem Canvas ----------
-let pipCanvas = null, pipVideo = null;
-const pipOk = () => !!(document.pictureInPictureEnabled || HTMLVideoElement.prototype.webkitSetPresentationMode) && !!HTMLCanvasElement.prototype.captureStream;
-function pipPrepare() {
-  if (!pipOk() || pipVideo) return;
-  try {
-    pipCanvas = document.createElement('canvas'); pipCanvas.width = 360; pipCanvas.height = 200;
-    pipVideo = document.createElement('video'); pipVideo.muted = true; pipVideo.playsInline = true; pipVideo.setAttribute('playsinline', '');
-    pipVideo.autoPictureInPicture = true; pipVideo.setAttribute('autopictureinpicture', '');
-    pipVideo.className = 'pipvid'; document.body.appendChild(pipVideo);
-    pipDraw(); pipVideo.srcObject = pipCanvas.captureStream(4); pipVideo.play().catch(() => {});
-  } catch (e) { pipVideo = null; }
-}
-function pipDraw() {
-  if (!pipCanvas) return;
-  const g = pipCanvas.getContext('2d'), { running, done, paused, rem, prog } = timerState();
-  g.fillStyle = '#000'; g.fillRect(0, 0, 360, 200);
-  g.lineWidth = 10; g.strokeStyle = '#333'; g.beginPath(); g.arc(100, 100, 70, 0, 2 * Math.PI); g.stroke();
-  g.strokeStyle = done ? '#30d158' : '#ff9f0a'; g.beginPath(); g.arc(100, 100, 70, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * (1 - prog), false); g.stroke();
-  g.fillStyle = '#fff'; g.font = '700 52px -apple-system, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
-  g.fillText(done || !running ? (done ? 'Los!' : '–') : mmss(rem), 190, 90);
-  g.font = '600 20px -apple-system, sans-serif'; g.fillStyle = '#aaa';
-  g.fillText(paused ? 'pausiert' : done ? 'Pause vorbei' : 'Satzpause', 192, 135);
-}
-async function pipOpen() {
-  pipPrepare(); if (!pipVideo) return toast('Bild-in-Bild geht hier leider nicht.');
-  try {
-    await pipVideo.play().catch(() => {});
-    if (pipVideo.requestPictureInPicture) await pipVideo.requestPictureInPicture();
-    else pipVideo.webkitSetPresentationMode('picture-in-picture');
-  } catch (e) { toast('Bild-in-Bild wurde vom iPhone nicht erlaubt.'); }
-}
-function pipStop() {
-  try { if (document.pictureInPictureElement) document.exitPictureInPicture(); else if (pipVideo?.webkitPresentationMode === 'picture-in-picture') pipVideo.webkitSetPresentationMode('inline'); } catch (e) { /* egal */ }
 }
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
@@ -1769,7 +1733,6 @@ const ACT = {
   tBig() { timerBig = true; updTimer(); },
   tSmall() { timerBig = false; updTimer(); },
   tPause() { timerPause(); },
-  tPip() { pipOpen(); },
   iosHelp() { openIosHelp(); },
   tStop() { timerStop(); },
   close() { closeModal(); },
