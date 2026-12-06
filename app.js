@@ -10,7 +10,7 @@ const REPO = 'flowolf-me/fittrack-backup';
 const API = `https://api.github.com/repos/${REPO}/contents/`;
 const LOCK_AFTER = 5 * 60 * 1000;      // automatisch sperren nach 5 Min. im Hintergrund
 const DEF = {
-  defaultRest: 150, sound: true, wakeLock: true,
+  defaultRest: 150, sound: true, wakeLock: true, iosTimer: false, iosShortcut: 'FitTrack Pause',
   goalKcal: 2500, goalProtein: 155, goalFiber: 30, goalVeg: 400,
   goalSleep: 8, bodyWeight: 85, pace: 9.2
 };
@@ -84,12 +84,12 @@ const newExercise = (name, targetSets = 3, repMin = 8, repMax = 12, inc = 2.5, g
   ({ id: uid(), name, targetSets, repMin, repMax, inc, rest: 0, group, createdAt: Date.now() });
 
 function blank() {
-  return { v: 2, exercises: [], workouts: [], sets: [], food: [], sleep: [], diary: {}, topics: [], runs: [], body: [], stabi: [],
+  return { v: 2, exercises: [], workouts: [], sets: [], food: [], sleep: [], diary: {}, topics: [], runs: [], body: [], stabi: [], presets: [],
     run: { stage: 0 }, settings: { ...DEF }, timer: null, sync: {}, importDone: false };
 }
 function normalize(d) {
   d.settings = { ...DEF, ...(d.settings || {}) };
-  for (const k of ['exercises', 'workouts', 'sets', 'food', 'sleep', 'topics', 'runs', 'body', 'stabi']) d[k] = d[k] || [];
+  for (const k of ['exercises', 'workouts', 'sets', 'food', 'sleep', 'topics', 'runs', 'body', 'stabi', 'presets']) d[k] = d[k] || [];
   d.diary = d.diary || {}; d.run = d.run || { stage: 0 }; d.sync = d.sync || {};
   d.workouts.forEach(w => { w.exIds = w.exIds || []; });
   // Standard-Übungen ergänzen und Gruppen setzen
@@ -679,6 +679,7 @@ function vTraining() {
       <div class="row"><button class="btn" data-act="startWorkout" data-type="${nt}">${TYPES[nt].short} starten</button></div></div>`;
     h += sec('Oder etwas anderes') + `<div class="card">` + ORDER.filter(t => t !== nt).map(t => `<button class="row link" style="width:100%;text-align:left" data-act="startWorkout" data-type="${t}"><span>${TYPES[t].icon}</span><div class="grow" style="color:var(--text)">${TYPES[t].name}</div></button>`).join('') +
       `<button class="row link" style="width:100%;text-align:left" data-act="startWorkout" data-type=""><span>✨</span><div class="grow" style="color:var(--text)">Freies Training</div></button></div>`;
+    if (S.presets.length) h += sec('Meine Vorlagen') + `<div class="card">` + S.presets.map(p => `<div class="row"><span>⭐</span><button class="grow" style="text-align:left;color:var(--text)" data-act="startPreset" data-id="${p.id}"><div>${esc(p.name)}</div><div class="sub">${p.exIds.length} Übungen${p.type ? ' · ' + TYPES[p.type].short : ''}</div></button><button class="x" data-act="delPreset" data-id="${p.id}" aria-label="Vorlage löschen">×</button></div>`).join('') + `</div>`;
     h += foot(`Reihenfolge: Rücken → Oberkörper → Beine. Ohne feste Wochentage: Wenn du ein paar Tage nicht kannst, machst du einfach mit dem nächsten Training weiter. ${esc(legsInfo())}.`);
   }
   h += sec('Verlauf') + `<div class="card">` +
@@ -702,6 +703,7 @@ function vWorkout(id) {
   if (!exs.length) html += `<div class="card"><div class="hint muted">Füge deine erste Übung hinzu. Du siehst dann direkt, was du letztes Mal gemacht hast.</div></div>`;
   for (const ex of exs) html += exerciseCard(ex, w);
   html += `<div class="card" style="margin-top:22px"><button class="big-btn" data-act="pickEx">＋ Übung hinzufügen</button></div>`;
+  if (exs.length) html += `<div style="margin-top:10px"><button class="btn grey" data-act="savePreset" data-w="${w.id}">⭐ Übungen als Vorlage speichern</button></div>`;
   return html;
 }
 
@@ -757,6 +759,7 @@ function vHistory(id) {
   for (const g of groups) h += sec(esc(exById(g.exId)?.name || 'Gelöschte Übung')) + `<div class="card">` +
     (() => { let n = 0; return g.sets.map(s => `<div class="row ${s.drop ? 'drop' : ''}"><div class="grow muted">${s.drop ? '↘︎ Dropsatz' : 'Satz ' + (++n)}</div><span class="num">${kg(s.weight)} × ${s.reps}</span></div>`).join(''); })() + `</div>`;
   h += `<div style="margin-top:22px"><a class="btn" href="#edit/${w.id}">✏️ Training bearbeiten</a></div>`;
+  h += `<div style="margin-top:10px"><button class="btn grey" data-act="savePreset" data-w="${w.id}">⭐ Als Vorlage speichern</button></div>`;
   h += `<div style="margin-top:10px"><button class="btn danger" data-act="delWorkout" data-id="${w.id}">Training löschen</button></div>`;
   return h;
 }
@@ -1129,8 +1132,10 @@ function vSettings() {
       <div class="row"><button data-act="newCode">Wiederherstellungscode erstellen (optional)</button></div></div>` +
     foot(`Passwort vergessen? Auf dem Sperrbildschirm „Passwort vergessen?“ tippen und deinen GitHub-Token eingeben. Dafür liegt ein Notschlüssel in deinem privaten Repo „fittrack-backup“ ${S.sync.keyFor ? '(✓ hinterlegt)' : '(wird beim ersten Backup hinterlegt)'}. Deine Daten sind damit so sicher wie dein GitHub-Konto. Die App sperrt sich nach 5 Minuten im Hintergrund.`) +
     sec('Satzpausen-Timer') + `<div class="card">` + stepper('Standard-Pause', 'settings:defaultRest', mmss(s.defaultRest)) +
-      toggle('sound', 'Ton am Ende der Pause') + toggle('wakeLock', 'Bildschirm im Training anlassen') + `</div>` +
-    foot('Eine Web-App kann bei gesperrtem iPhone keinen Ton abspielen und keine Musik pausieren, deshalb bleibt der Bildschirm im Training an.') +
+      toggle('sound', 'Ton am Ende der Pause') + toggle('wakeLock', 'Bildschirm im Training anlassen') +
+      toggle('iosTimer', 'iPhone-Timer mitstarten (klingelt auch bei geschlossener App)') +
+      `<div class="row"><button data-act="iosHelp">So richtest du den iPhone-Timer ein (2 Min.)</button></div></div>` +
+    foot('Solange die App offen ist, piept sie selbst. Ist sie zu oder das iPhone gesperrt, darf eine Web-App keinen Ton spielen. Dafür gibt es den iPhone-Timer: Er startet bei jeder Satzpause den echten Timer der Uhr-App, mit Ton, Sperrbildschirm und Dynamic Island.') +
     sec('Ernährungsziele pro Tag') + `<div class="card">` +
       stepper('Kalorien', 'settings:goalKcal', int(s.goalKcal) + ' kcal') + stepper('Eiweiß', 'settings:goalProtein', int(s.goalProtein) + ' g') +
       stepper('Ballaststoffe', 'settings:goalFiber', int(s.goalFiber) + ' g') + stepper('Gemüse & Obst', 'settings:goalVeg', int(s.goalVeg) + ' g') + `</div>` +
@@ -1142,7 +1147,7 @@ function vSettings() {
       <div class="row"><button data-act="export">Verschlüsselte Sicherung als Datei</button></div>
       <div class="row"><button data-act="import">Sicherung aus Datei laden</button><input type="file" id="importFile" accept="application/json,.json" hidden></div>
       <div class="row"><button class="red" data-act="wipe">Alle Daten auf diesem Gerät löschen</button></div></div>` +
-    `<div class="foot" style="text-align:center;margin-top:24px">FitTrack Web · Version 3.7</div>`;
+    `<div class="foot" style="text-align:center;margin-top:24px">FitTrack Web · Version 3.8</div>`;
 }
 
 // ---------- Modals ----------
@@ -1196,14 +1201,41 @@ function openSleep() {
       <div class="row"><div class="grow">Wie erholt? <span class="sub">(optional)</span></div><div id="s_q" style="font-size:24px;letter-spacing:4px">${[1, 2, 3, 4, 5].map(i => `<button data-act="sleepQ" data-q="${i}" class="muted">☆</button>`).join('')}</div></div></div>
     ${foot('Gibt es für den Tag schon einen Eintrag, wird er ersetzt.')}<div style="margin-top:16px"><button class="btn" data-act="saveSleep">Speichern</button></div>`);
 }
-function openStart(t) {
-  modalState = { type: 'start', t };
+function openIosHelp() {
+  modalState = { type: 'ioshelp' };
+  openModal(`<div class="bar"><button data-act="close">Schließen</button><b>iPhone-Timer einrichten</b><span style="width:70px"></span></div>
+    <div class="card">
+      <div class="row" style="align-items:flex-start"><b>1.</b><div class="grow">Öffne die App <b>Kurzbefehle</b> und tippe oben rechts auf <b>＋</b>.</div></div>
+      <div class="row" style="align-items:flex-start"><b>2.</b><div class="grow">Tippe auf <b>Aktion hinzufügen</b>, such nach <b>„Timer starten“</b> und wähle es.</div></div>
+      <div class="row" style="align-items:flex-start"><b>3.</b><div class="grow">Tipp auf die blaue Zahl und wähle <b>„Kurzbefehleingabe“</b>. Tipp dann auf die Einheit und stell <b>„Sekunden“</b> ein.</div></div>
+      <div class="row" style="align-items:flex-start"><b>4.</b><div class="grow">Tipp oben auf den Namen und nenne den Kurzbefehl genau <b>FitTrack Pause</b>. Fertig.</div></div>
+      <div class="row" style="align-items:flex-start"><b>5.</b><div class="grow">Hier in den Einstellungen <b>„iPhone-Timer mitstarten“</b> einschalten.</div></div></div>
+    <div class="foot">Ab dann springt das iPhone nach jedem gespeicherten Satz kurz in Kurzbefehle und startet den Timer. Wisch danach einfach zurück zu FitTrack. Beim ersten Mal fragt iOS, ob FitTrack Kurzbefehle öffnen darf: „Erlauben“ tippen.</div>`);
+}
+function lastExIds(t) {
+  const lw = doneWorkouts().find(w => w.type === t);
+  if (!lw) return null;
+  const used = [...new Set(workoutSets(lw).sort((a, b) => a.date - b.date).map(x => x.exId))];
+  const ids = [...lw.exIds.filter(id => used.includes(id)), ...used.filter(id => !lw.exIds.includes(id))].filter(id => exById(id));
+  return ids.length ? { ids, date: lw.date } : null;
+}
+function openStart(t, presetId) {
+  const last = t ? lastExIds(t) : null;
+  const presets = S.presets.filter(p => !t || !p.type || p.type === t);
+  modalState = { type: 'start', t, src: presetId ? 'p:' + presetId : last ? 'last' : 'std' };
+  const optRow = (val, title, sub) => `<button class="row opt-row ${modalState.src === val ? 'on' : ''}" style="width:100%;text-align:left" data-act="startSrc" data-v="${val}"><span class="radio"></span><div class="grow"><div style="color:var(--text)">${title}</div><div class="sub">${sub}</div></div></button>`;
+  const names = ids => ids.map(id => exById(id)?.name).filter(Boolean).join(', ');
+  const choose = (last || presets.length) ? sec('Übungen') + `<div class="card">` +
+    (last ? optRow('last', 'Wie beim letzten Mal', `${dateShort(last.date)} · ${esc(names(last.ids))}`) : '') +
+    presets.map(p => optRow('p:' + p.id, '⭐ ' + esc(p.name), esc(names(p.exIds)))).join('') +
+    (t ? optRow('std', 'Standard-Übungen', esc(names(typeExercises(t).map(e => e.id)))) : '') + `</div>` : '';
   const lb = bodySorted().find(x => x.weight);
   const todayB = S.body.find(x => dayKey(x.date) === dayKey(Date.now()));
   openModal(`<div class="bar"><button data-act="close">Abbrechen</button><b>${esc(TYPES[t]?.name || 'Freies Training')}</b><span style="width:70px"></span></div>
     <div class="foot" style="margin-top:0">Trag dein Gewicht ein, bevor es losgeht. Ab „Start“ misst die App die Zeit, bis du auf „Beenden“ tippst.</div>
     <div class="card"><div class="row"><div class="grow">⚖️ Gewicht</div><input class="field" id="b_weight" inputmode="decimal" placeholder="${lb ? fmt(lb.weight) : 'kg'}" value="${todayB?.weight ? fmt(todayB.weight) : ''}"><span class="muted">kg</span></div>
       <div class="row"><div class="grow">📏 Bauchumfang <span class="sub">(optional)</span></div><input class="field" id="b_waist" inputmode="decimal" placeholder="cm" value="${todayB?.waist ? fmt(todayB.waist) : ''}"><span class="muted">cm</span></div></div>
+    ${choose}
     <div style="margin-top:16px;display:grid;gap:10px"><button class="btn" data-act="beginWorkout" data-weigh="1">⏱ Start</button>
     <button class="btn grey" data-act="beginWorkout">Ohne Wiegen starten</button></div>`);
 }
@@ -1303,31 +1335,96 @@ function beep() {
   } catch (e) { /* egal */ }
 }
 function flashScreen() { document.body.classList.remove('flash'); void document.body.offsetWidth; document.body.classList.add('flash'); setTimeout(() => document.body.classList.remove('flash'), 1300); }
-function timerStart(sec, label = '', queue = []) { unlockAudio(); S.timer = { end: Date.now() + sec * 1000, dur: sec, label, queue }; persistLocal(); finishedUntil = 0; startTick(); updTimer(); }
+function timerStart(sec, label = '', queue = [], byTap = false) {
+  unlockAudio(); S.timer = { end: Date.now() + sec * 1000, dur: sec, label, queue }; persistLocal(); finishedUntil = 0; startTick(); updTimer(); pipPrepare();
+  if (byTap && S.settings.iosTimer && /iPhone|iPad/.test(navigator.userAgent)) {
+    // iPhone-Timer über einen Kurzbefehl mitstarten: klingelt auch, wenn die App zu ist
+    location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent(S.settings.iosShortcut || 'FitTrack Pause') + '&input=text&text=' + Math.round(sec);
+  }
+}
+function timerPause() {
+  if (!S?.timer) return;
+  if (S.timer.paused != null) { S.timer.end = Date.now() + S.timer.paused * 1000; S.timer.paused = null; startTick(); }
+  else { S.timer.paused = Math.max(0, (S.timer.end - Date.now()) / 1000); clearInterval(ticker); ticker = null; }
+  persistLocal(); updTimer();
+}
 function timerQueue(q) { if (!q.length) return; const [f, ...rest] = q; timerStart(f.sec, f.label, rest); }
-function timerAdd(sec) { if (!S.timer) return; const ne = S.timer.end + sec * 1000; if (ne <= Date.now()) return timerFinish(); S.timer.end = ne; S.timer.dur = Math.max(1, S.timer.dur + sec); persistLocal(); updTimer(); }
-function timerStop() { if (S) { S.timer = null; persistLocal(); } clearInterval(ticker); ticker = null; updTimer(); }
-function startTick() { clearInterval(ticker); ticker = setInterval(() => { if (S?.timer && Date.now() >= S.timer.end) timerFinish(); else updTimer(); }, 250); }
+function timerAdd(sec) { if (!S.timer) return; if (S.timer.paused != null) { S.timer.paused = Math.max(1, S.timer.paused + sec); S.timer.dur = Math.max(1, S.timer.dur + sec); persistLocal(); return updTimer(); } const ne = S.timer.end + sec * 1000; if (ne <= Date.now()) return timerFinish(); S.timer.end = ne; S.timer.dur = Math.max(1, S.timer.dur + sec); persistLocal(); updTimer(); }
+function timerStop() { if (S) { S.timer = null; persistLocal(); } clearInterval(ticker); ticker = null; timerBig = false; updTimer(); pipStop(); }
+function startTick() { clearInterval(ticker); ticker = setInterval(() => { if (S?.timer && S.timer.paused == null && Date.now() >= S.timer.end) timerFinish(); else updTimer(); }, 250); }
 function timerFinish() {
   if (S?.timer?.queue?.length) { const [f, ...rest] = S.timer.queue; if (S.settings.sound) beep(); if (navigator.vibrate) navigator.vibrate(250); timerStart(f.sec, f.label, rest); return; }
   timerStop(); finishedUntil = Date.now() + 4000; if (S?.settings.sound) beep(); if (navigator.vibrate) navigator.vibrate([300, 120, 300]); updTimer(); setTimeout(updTimer, 4100); }
+let timerBig = false;
+function timerState() {
+  const running = !!S?.timer, done = !!S && Date.now() < finishedUntil, paused = running && S.timer.paused != null;
+  const rem = running ? Math.max(0, Math.ceil(paused ? S.timer.paused : (S.timer.end - Date.now()) / 1000)) : 0;
+  const prog = running ? Math.min(1, Math.max(0, 1 - rem / S.timer.dur)) : 1;
+  return { running, done, paused, rem, prog };
+}
 function updTimer() {
   const el = $('#timer');
-  const running = !!S?.timer, done = S && Date.now() < finishedUntil;
+  const { running, done, paused, rem, prog } = timerState();
   el.hidden = !(running || done);
   document.body.classList.toggle('timer-on', !el.hidden);
+  el.classList.toggle('big', !el.hidden && timerBig);
+  pipDraw();
   if (el.hidden) return;
-  const rem = running ? Math.max(0, Math.ceil((S.timer.end - Date.now()) / 1000)) : 0;
-  const prog = running ? Math.min(1, Math.max(0, 1 - rem / S.timer.dur)) : 1;
+  const ring = (r, w) => { const C = 2 * Math.PI * r; return `<circle cx="50" cy="50" r="${r}" stroke="var(--tring)" stroke-width="${w}"/><circle cx="50" cy="50" r="${r}" stroke="${done ? 'var(--green)' : 'var(--orange)'}" stroke-width="${w}" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * prog}" class="arc"/>`; };
+  if (timerBig) {
+    const endAt = running && !paused ? timeStr(S.timer.end) : '';
+    el.innerHTML = `<button class="tb-back" data-act="tSmall" aria-label="Verkleinern">‹</button>
+      <div class="tb-ring"><svg viewBox="0 0 100 100">${ring(46, 2.2)}</svg>
+        <div class="tb-in">${endAt ? `<div class="tb-end">🔔 ${endAt}</div>` : paused ? '<div class="tb-end">Pausiert</div>' : ''}
+          <div class="tb-time">${done ? '0:00' : mmss(rem)}</div><div class="tb-lbl">${done ? 'Weiter geht\'s! 💪' : esc(S.timer.label || 'Satzpause')}</div></div></div>
+      <div class="tb-adj"><button data-act="tAdd" data-s="-15">−15 s</button><button data-act="tAdd" data-s="30">+30 s</button>${pipOk() ? '<button data-act="tPip">⧉ Bild-in-Bild</button>' : ''}</div>
+      <div class="tb-btns"><button class="tb-x" data-act="tStop" aria-label="Abbrechen">✕</button>${running ? `<button class="tb-p" data-act="tPause" aria-label="${paused ? 'Weiter' : 'Pause'}">${paused ? '▶' : 'Ⅱ'}</button>` : ''}</div>`;
+    return;
+  }
   const C = 2 * Math.PI * 15;
-  el.innerHTML = `<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" stroke="var(--fill)"/><circle cx="18" cy="18" r="15" stroke="${done ? 'var(--green)' : 'var(--accent)'}" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - prog)}"/></svg>` +
-    (done ? `<div class="done">Weiter geht's! 💪</div>` : `<div class="t">${mmss(rem)}${S.timer.label ? `<small>${esc(S.timer.label)}</small>` : ''}</div><button class="pill" data-act="tAdd" data-s="-15">−15</button><button class="pill" data-act="tAdd" data-s="30">+30</button><button class="pill" data-act="tStop" aria-label="Timer stoppen">✕</button>`);
+  el.innerHTML = `<button class="t-open" data-act="tBig" aria-label="Timer groß anzeigen"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" stroke="var(--fill)"/><circle cx="18" cy="18" r="15" stroke="${done ? 'var(--green)' : 'var(--accent)'}" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - prog)}"/></svg>` +
+    (done ? `<div class="done">Weiter geht's! 💪</div></button>` : `<div class="t">${mmss(rem)}${paused ? ' Ⅱ' : ''}${S.timer.label ? `<small>${esc(S.timer.label)}</small>` : ''}</div></button><button class="pill" data-act="tAdd" data-s="-15">−15</button><button class="pill" data-act="tAdd" data-s="30">+30</button><button class="pill" data-act="tStop" aria-label="Timer stoppen">✕</button>`);
+}
+// ---------- Bild-in-Bild: Timer als Video aus einem Canvas ----------
+let pipCanvas = null, pipVideo = null;
+const pipOk = () => !!(document.pictureInPictureEnabled || HTMLVideoElement.prototype.webkitSetPresentationMode) && !!HTMLCanvasElement.prototype.captureStream;
+function pipPrepare() {
+  if (!pipOk() || pipVideo) return;
+  try {
+    pipCanvas = document.createElement('canvas'); pipCanvas.width = 360; pipCanvas.height = 200;
+    pipVideo = document.createElement('video'); pipVideo.muted = true; pipVideo.playsInline = true; pipVideo.setAttribute('playsinline', '');
+    pipVideo.autoPictureInPicture = true; pipVideo.setAttribute('autopictureinpicture', '');
+    pipVideo.className = 'pipvid'; document.body.appendChild(pipVideo);
+    pipDraw(); pipVideo.srcObject = pipCanvas.captureStream(4); pipVideo.play().catch(() => {});
+  } catch (e) { pipVideo = null; }
+}
+function pipDraw() {
+  if (!pipCanvas) return;
+  const g = pipCanvas.getContext('2d'), { running, done, paused, rem, prog } = timerState();
+  g.fillStyle = '#000'; g.fillRect(0, 0, 360, 200);
+  g.lineWidth = 10; g.strokeStyle = '#333'; g.beginPath(); g.arc(100, 100, 70, 0, 2 * Math.PI); g.stroke();
+  g.strokeStyle = done ? '#30d158' : '#ff9f0a'; g.beginPath(); g.arc(100, 100, 70, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * (1 - prog), false); g.stroke();
+  g.fillStyle = '#fff'; g.font = '700 52px -apple-system, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
+  g.fillText(done || !running ? (done ? 'Los!' : '–') : mmss(rem), 190, 90);
+  g.font = '600 20px -apple-system, sans-serif'; g.fillStyle = '#aaa';
+  g.fillText(paused ? 'pausiert' : done ? 'Pause vorbei' : 'Satzpause', 192, 135);
+}
+async function pipOpen() {
+  pipPrepare(); if (!pipVideo) return toast('Bild-in-Bild geht hier leider nicht.');
+  try {
+    await pipVideo.play().catch(() => {});
+    if (pipVideo.requestPictureInPicture) await pipVideo.requestPictureInPicture();
+    else pipVideo.webkitSetPresentationMode('picture-in-picture');
+  } catch (e) { toast('Bild-in-Bild wurde vom iPhone nicht erlaubt.'); }
+}
+function pipStop() {
+  try { if (document.pictureInPictureElement) document.exitPictureInPicture(); else if (pipVideo?.webkitPresentationMode === 'picture-in-picture') pipVideo.webkitSetPresentationMode('inline'); } catch (e) { /* egal */ }
 }
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); if (S?.sync?.token) { clearTimeout(backupTimer); doBackup(); } return; }
   if (S && hiddenAt && Date.now() - hiddenAt > LOCK_AFTER) { lockNow(); return; }
-  if (S?.timer) { if (Date.now() >= S.timer.end) timerFinish(); else startTick(); }
+  if (S?.timer && S.timer.paused == null) { if (Date.now() >= S.timer.end) timerFinish(); else startTick(); }
   if (S && !$('#modal').innerHTML) render();
   syncWakeLock();
 });
@@ -1512,6 +1609,21 @@ const ACT = {
     if (S.workouts.some(w => !w.endDate)) { location.hash = '#workout/' + S.workouts.find(w => !w.endDate).id; return; }
     openStart(t);
   },
+  startSrc(el) { modalState.src = el.dataset.v; document.querySelectorAll('[data-act=startSrc]').forEach(b => b.classList.toggle('on', b.dataset.v === el.dataset.v)); },
+  startPreset(el) {
+    if (S.workouts.some(w => !w.endDate)) { location.hash = '#workout/' + S.workouts.find(w => !w.endDate).id; return; }
+    const p = S.presets.find(x => x.id === el.dataset.id); if (p) openStart(p.type || '', p.id);
+  },
+  savePreset(el) {
+    const w = woById(el.dataset.w); if (!w) return;
+    const ids = [...new Set([...w.exIds, ...workoutSets(w).map(x => x.exId)])].filter(id => exById(id));
+    if (!ids.length) return toast('Dieses Training hat keine Übungen.');
+    const name = prompt('Name der Vorlage:', (TYPES[w.type]?.name || 'Training') + ' ' + (S.presets.length + 1));
+    if (!name || !name.trim()) return;
+    S.presets.push({ id: uid(), name: name.trim().slice(0, 40), type: w.type || '', exIds: ids });
+    save(); render(); toast('Vorlage gespeichert ⭐');
+  },
+  delPreset(el) { const p = S.presets.find(x => x.id === el.dataset.id); if (!p || !confirm(`Vorlage „${p.name}“ löschen?`)) return; S.presets = S.presets.filter(x => x !== p); save(); render(); },
   beginWorkout(el) {
     const t = modalState.t;
     if (el.dataset.weigh) {
@@ -1520,7 +1632,11 @@ const ACT = {
       addBody(wt, wa);
     }
     unlockAudio();
-    const w = { id: uid(), date: Date.now(), endDate: null, type: t, exIds: t ? typeExercises(t).map(e => e.id) : [] };
+    const src = modalState.src || 'std';
+    let exIds = t ? typeExercises(t).map(e => e.id) : [];
+    if (src === 'last') exIds = lastExIds(t)?.ids || exIds;
+    else if (src.startsWith('p:')) { const p = S.presets.find(x => x.id === src.slice(2)); if (p) exIds = p.exIds.filter(id => exById(id)); }
+    const w = { id: uid(), date: Date.now(), endDate: null, type: t, exIds };
     S.workouts.push(w); save(); closeModal(); location.hash = '#workout/' + w.id; toast('Training läuft ⏱ Die Zeit wird gemessen.');
   },
   pickEx() { openPicker(route().id); },
@@ -1551,7 +1667,7 @@ const ACT = {
     const isDrop = !!d.drop;
     S.sets.push({ id: uid(), exId: ex.id, wId: el.dataset.w, weight, reps: d.r, date: Date.now(), ...(isDrop ? { drop: true } : {}) });
     if (isDrop) { d.drop = false; if (d.main) d.w = d.main; d.main = null; }
-    save(); document.activeElement?.blur?.(); timerStart(ex.rest > 0 ? ex.rest : S.settings.defaultRest); render();
+    save(); document.activeElement?.blur?.(); timerStart(ex.rest > 0 ? ex.rest : S.settings.defaultRest, '', [], true); render();
     if (isDrop) toast('Dropsatz gespeichert ↘︎ Jetzt Pause.');
   },
   dropMode(el) {
@@ -1562,7 +1678,7 @@ const ACT = {
     timerStop(); render();
   },
   delSet(el) { if (!confirm('Satz löschen?')) return; S.sets = S.sets.filter(s => s.id !== el.dataset.id); save(); render(); },
-  restNow() { timerStart(S.settings.defaultRest); },
+  restNow() { timerStart(S.settings.defaultRest, '', [], true); },
   finish() { openFinish(route().id); },
   saveWorkout() { const w = woById(modalState.wid); w.endDate = Date.now(); addBody(parseNum($('#b_weight')?.value), parseNum($('#b_waist')?.value)); timerStop(); save(); closeModal(); location.hash = '#history/' + w.id; toast('Training gespeichert 💪'); },
   discardWorkout() { const id = modalState.wid; S.workouts = S.workouts.filter(w => w.id !== id); S.sets = S.sets.filter(s => s.wId !== id); timerStop(); save(); closeModal(); location.hash = '#training'; },
@@ -1650,6 +1766,11 @@ const ACT = {
   delTopic(el) { if (!confirm('Thema löschen?')) return; S.topics = S.topics.filter(x => x.id !== el.dataset.id); save(); render(); },
   // Sonstiges
   tAdd(el) { timerAdd(Number(el.dataset.s)); },
+  tBig() { timerBig = true; updTimer(); },
+  tSmall() { timerBig = false; updTimer(); },
+  tPause() { timerPause(); },
+  tPip() { pipOpen(); },
+  iosHelp() { openIosHelp(); },
   tStop() { timerStop(); },
   close() { closeModal(); },
   async export() {

@@ -241,3 +241,28 @@ body.flash::after { content: ""; position: fixed; inset: 0; pointer-events: none
 .tl { display: flex; height: 16px; border-radius: 8px; overflow: hidden; gap: 1px; background: var(--card); }
 .tl span { display: block; min-width: 2px; }
 .dot { width: 10px; height: 10px; border-radius: 5px; flex: none; }
+
+/* v3.8: großer Timer, Bild-in-Bild, Vorlagen */
+:root { --tring: rgba(255,255,255,.14); }
+#timer .t-open { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; text-align: left; color: var(--text); }
+#timer.big { inset: 0; left: 0; right: 0; bottom: 0; max-width: none; border-radius: 0; background: #000; color: #fff; flex-direction: column; justify-content: center; gap: 24px;
+  padding: calc(env(safe-area-inset-top) + 16px) 24px calc(env(safe-area-inset-bottom) + 24px); z-index: 45; box-shadow: none; }
+#timer.big .tb-back { position: absolute; top: calc(env(safe-area-inset-top) + 12px); left: 16px; width: 48px; height: 48px; border-radius: 24px; background: #1c1c1e; color: #fff; font-size: 30px; line-height: 1; }
+.tb-ring { position: relative; width: min(84vw, 380px); aspect-ratio: 1; }
+.tb-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.tb-ring circle { fill: none; }
+.tb-in { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
+.tb-end { color: #8e8e93; font-size: 20px; }
+.tb-time { font-size: min(22vw, 96px); font-weight: 200; font-variant-numeric: tabular-nums; letter-spacing: -2px; line-height: 1; }
+.tb-lbl { font-size: 17px; color: #ddd; max-width: 70%; text-align: center; }
+.tb-adj { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.tb-adj button { background: #1c1c1e; color: #fff; border-radius: 18px; padding: 9px 16px; font-weight: 600; }
+.tb-btns { display: flex; justify-content: space-between; width: min(84vw, 380px); }
+.tb-btns button { width: 84px; height: 84px; border-radius: 42px; font-size: 30px; }
+.tb-x { background: #2c2c2e; color: #fff; }
+.tb-p { background: #3a2a10; color: #ff9f0a; margin-left: auto; }
+.pipvid { position: fixed; width: 2px; height: 2px; opacity: 0.01; pointer-events: none; left: 0; top: 0; }
+.opt-row .radio { width: 22px; height: 22px; border-radius: 11px; border: 2px solid var(--fill); flex: none; }
+.opt-row.on .radio { border: 7px solid var(--accent); }
+#timer.big .tb-ring svg { width: 100%; height: 100%; }
+#timer.big .tb-ring circle { stroke-width: 2.4; }
