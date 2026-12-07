@@ -46,11 +46,11 @@ const EMO_NEG = ['Traurigkeit', 'Angst', 'Anspannung', 'Ärger', 'Scham', 'Schul
 const ACTS = ['Bewegung', 'Draußen', 'Freunde/Familie', 'Arbeit/Ausbildung', 'Hobby', 'Entspannung', 'Haushalt', 'Gutes Essen', 'Therapie', 'Viel Bildschirm', 'Alkohol'];
 // Übung: n Name, d Anleitung, hold Sekunden halten (0 = Wiederholungen), sides 1|2, sets, reps (Text), rest Pause zw. Sätzen
 const STRETCH = [
-  { n: 'Wade', d: 'Hände an die Wand, hinteres Bein gestreckt, Ferse bleibt am Boden.', hold: 45, sides: 2, sets: 2 },
-  { n: 'Oberschenkel vorne', d: 'Im Stehen den Fuß zum Po ziehen. Knie zeigt nach unten, Hüfte leicht nach vorne.', hold: 45, sides: 2, sets: 2 },
-  { n: 'Oberschenkel hinten', d: 'Ferse auf eine Stufe oder Bank, Bein gestreckt, mit geradem Rücken nach vorne neigen.', hold: 45, sides: 2, sets: 2 },
-  { n: 'Hüftbeuger', d: 'Tiefer Ausfallschritt, hinteres Knie am Boden, Becken sanft nach vorne schieben.', hold: 45, sides: 2, sets: 2 },
-  { n: 'Gesäß', d: 'Auf dem Rücken liegen, Knöchel aufs andere Knie legen und das Bein zur Brust ziehen.', hold: 45, sides: 2, sets: 2 },
+  { n: 'Wade', d: 'Hände an die Wand, hinteres Bein gestreckt, Ferse bleibt am Boden.', hold: 45, sides: 2, sets: 1 },
+  { n: 'Oberschenkel vorne', d: 'Im Stehen den Fuß zum Po ziehen. Knie zeigt nach unten, Hüfte leicht nach vorne.', hold: 45, sides: 2, sets: 1 },
+  { n: 'Oberschenkel hinten', d: 'Ferse auf eine Stufe oder Bank, Bein gestreckt, mit geradem Rücken nach vorne neigen.', hold: 45, sides: 2, sets: 1 },
+  { n: 'Hüftbeuger', d: 'Tiefer Ausfallschritt, hinteres Knie am Boden, Becken sanft nach vorne schieben.', hold: 45, sides: 2, sets: 1 },
+  { n: 'Gesäß', d: 'Auf dem Rücken liegen, Knöchel aufs andere Knie legen und das Bein zur Brust ziehen.', hold: 45, sides: 2, sets: 1 },
   { n: 'Oberschenkel außen', d: 'Im Stehen die Beine überkreuzen, Hüfte zur Seite schieben, Arm über den Kopf.', hold: 45, sides: 2, sets: 1 },
 ];
 const STABI = [
@@ -891,7 +891,8 @@ function vRun() {
     const lastN = runs.slice(0, 12).reverse();
     h += sec('Laufminuten pro Lauf') + `<div class="card">${barChart(lastN.map(r => ({ v: r.minutes, l: dm(r.date).replace('.', ''), c: r.knee === 'pain' ? 'var(--red)' : r.feel === 'hard' ? 'var(--orange)' : 'var(--accent)' })), 0, 150)}</div>`;
     const feelTxt = { easy: 'leicht', ok: 'passend', hard: 'zu schwer' }, kneeTxt = { ok: '', twinge: ' · Knie gezwickt', pain: ' · Knieschmerzen' };
-    h += sec('Verlauf') + `<div class="card">` + runs.map(r => `<div class="row"><div class="grow"><div>${esc(STAGES[r.stage]?.t || r.minutes + ' Min.')}</div><div class="sub">${dateShort(r.date)} · ${feelTxt[r.feel] || ''}${kneeTxt[r.knee] || ''}${r.stretched ? ' · gedehnt 🧘' : ''}</div></div>
+    h += sec('Verlauf') + `<div class="card">` + runs.map(r => `<div class="row"><div class="grow"><div>${esc(STAGES[r.stage]?.t || r.minutes + ' Min.')}</div><div class="sub">${dateShort(r.date)} · ${feelTxt[r.feel] || ''}${kneeTxt[r.knee] || ''}</div>
+      <button class="pill ${r.stretched ? 'on-green' : ''}" style="margin-top:6px;font-size:14px" data-act="toggleStretch" data-id="${r.id}">${r.stretched ? '🧘 gedehnt ✓' : '🧘 Gedehnt? Antippen'}</button></div>
       <span class="num">${fmt(r.km)} km</span><button class="x" data-act="delRun" data-id="${r.id}" aria-label="Löschen">×</button></div>`).join('') + `</div>`;
   }
   h += sec('Einstellungen') + `<div class="card">` + stepper('Tempo', 'settings:pace', fmt(S.settings.pace) + ' km/h') + `</div>`;
@@ -1156,7 +1157,7 @@ function vSettings() {
       <div class="row"><button data-act="export">Verschlüsselte Sicherung als Datei</button></div>
       <div class="row"><button data-act="import">Sicherung aus Datei laden</button><input type="file" id="importFile" accept="application/json,.json" hidden></div>
       <div class="row"><button class="red" data-act="wipe">Alle Daten auf diesem Gerät löschen</button></div></div>` +
-    `<div class="foot" style="text-align:center;margin-top:24px">FitTrack Web · Version 4.1</div>`;
+    `<div class="foot" style="text-align:center;margin-top:24px">FitTrack Web · Version 4.2</div>`;
 }
 
 // ---------- Modals ----------
@@ -1695,6 +1696,7 @@ const ACT = {
     addBody(w, wa, d ? keyToTs(d) + 8 * 3600e3 : Date.now()); save(); closeModal(); render(); toast('Gespeichert ✓');
   },
   delBody(el) { if (!confirm('Messung löschen?')) return; S.body = S.body.filter(x => x.id !== el.dataset.id); save(); render(); },
+  toggleStretch(el) { const r = S.runs.find(x => x.id === el.dataset.id); if (!r) return; r.stretched = !r.stretched; save(); render(); toast(r.stretched ? 'Als gedehnt eingetragen ✓' : 'Dehnen entfernt'); },
   delRun(el) { if (!confirm('Lauf löschen?')) return; S.runs = S.runs.filter(r => r.id !== el.dataset.id); save(); render(); },
   // Essen
   addFood(el) { openFood(el.dataset.tpl); },
