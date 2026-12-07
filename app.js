@@ -31,10 +31,11 @@ const DEFAULT_EX = [
 ];
 // Laufplan aus dem Kalorien-Chat: erst Intervalle, dann am Stück bis 10 km
 const STAGES = [
-  { t: '4 × 6 Min. laufen, je 1 Min. gehen', run: 24 },
-  { t: '5 × 6 Min. laufen, je 1 Min. gehen', run: 30 },
-  { t: '3 × 8 Min. laufen, je 1 Min. gehen', run: 24 },
-  { t: '2 × 12 Min. laufen, 1 Min. gehen', run: 24 },
+  { t: '4 × 6 Min. laufen, je 1 Min. gehen', run: 24, iv: [4, 6] },
+  { t: '5 × 6 Min. laufen, je 1 Min. gehen', run: 30, iv: [5, 6] },
+  { t: '3 × 8 Min. laufen, je 1 Min. gehen', run: 24, iv: [3, 8] },
+  { t: '3 × 10 Min. laufen, je 1 Min. gehen', run: 30, iv: [3, 10] },
+  { t: '2 × 12 Min. laufen, 1 Min. gehen', run: 24, iv: [2, 12] },
   { t: '20 Min. am Stück', run: 20 }, { t: '25 Min. am Stück', run: 25 }, { t: '30 Min. am Stück', run: 30, goal: 'Zwischenziel' },
   { t: '35 Min. am Stück', run: 35 }, { t: '40 Min. am Stück', run: 40 }, { t: '45 Min. am Stück', run: 45 },
   { t: '50 Min. am Stück', run: 50 }, { t: '55 Min. am Stück', run: 55 }, { t: '60 Min. am Stück', run: 60 },
@@ -104,6 +105,13 @@ function normalize(d) {
     else if (!d.runs.length) d.run.stage = 1;   // laut Florian ist er schon bei 5 × 6 Min.
     d.runs.forEach(r => { if (r.stage >= 1) r.stage++; });
     d.runPlanV = 2;
+  }
+  // Laufplan v3: Stufe „3 × 10 Min.“ nach „3 × 8 Min.“ eingefügt (Index 3)
+  if (d.runPlanV < 3) {
+    if (d.run.stage >= 3) d.run.stage++;
+    else if (d.run.stage === 2) d.run.stage = 3;   // Florian ist laut eigener Angabe jetzt bei 3 × 10 Min.
+    d.runs.forEach(r => { if (r.stage >= 3) r.stage++; });
+    d.runPlanV = 3;
   }
   d.v = 2;
   return d;
@@ -870,6 +878,7 @@ function vRun() {
   h += `<div class="card"><div class="stat"><div class="sub">Nächster Lauf · Stufe ${st + 1} von ${STAGES.length}</div><div class="big-num">${s.t}</div>
     <div class="sub" style="margin-top:6px">5 Min. einlaufen (gehen) + ${s.run} Min. laufen + 5 Min. auslaufen · ca. ${fmt(runKm(s.run))} km bei ${fmt(S.settings.pace)} km/h</div>
     <div class="${ra.ok ? 'green' : 'orange'}" style="margin-top:8px;font-weight:600">${ra.text}</div></div>
+    <div class="row"><button class="btn grey" data-act="runTimer">▶ Lauf mit Timer starten</button></div>
     <div class="row"><button class="btn" data-act="logRun">✓ Lauf geschafft – eintragen</button></div>
     <div class="row" style="flex-direction:column;align-items:stretch;gap:6px"><div class="sub">Stimmt die Stufe nicht? Hier ändern:</div><select class="field" style="width:100%" data-runstage>${STAGES.map((x, i) => `<option value="${i}" ${i === st ? 'selected' : ''}>${i + 1}. ${x.t}</option>`).join('')}</select></div></div>`;
   if (s.run >= 40) h += foot('Bei den langen Läufen gern auf 8,5–8,8 km/h runtergehen. Länger und lockerer bringt für die 10 km mehr als schneller.');
@@ -1147,7 +1156,7 @@ function vSettings() {
       <div class="row"><button data-act="export">Verschlüsselte Sicherung als Datei</button></div>
       <div class="row"><button data-act="import">Sicherung aus Datei laden</button><input type="file" id="importFile" accept="application/json,.json" hidden></div>
       <div class="row"><button class="red" data-act="wipe">Alle Daten auf diesem Gerät löschen</button></div></div>` +
-    `<div class="foot" style="text-align:center;margin-top:24px">FitTrack Web · Version 3.9</div>`;
+    `<div class="foot" style="text-align:center;margin-top:24px">FitTrack Web · Version 4.0</div>`;
 }
 
 // ---------- Modals ----------
@@ -1394,7 +1403,7 @@ document.addEventListener('visibilitychange', () => {
 });
 let wakeLock = null;
 async function syncWakeLock() {
-  const want = S && S.settings.wakeLock && route().v === 'workout' && document.visibilityState === 'visible';
+  const want = S && S.settings.wakeLock && (route().v === 'workout' || !!S.timer) && document.visibilityState === 'visible';
   try {
     if (want && !wakeLock && navigator.wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); }
     else if (!want && wakeLock) { await wakeLock.release(); wakeLock = null; }
@@ -1730,6 +1739,26 @@ const ACT = {
   delTopic(el) { if (!confirm('Thema löschen?')) return; S.topics = S.topics.filter(x => x.id !== el.dataset.id); save(); render(); },
   // Sonstiges
   tAdd(el) { timerAdd(Number(el.dataset.s)); },
+  runTimer() {
+    const st = runStage();
+    modalState = { type: 'runtimer' };
+    const f = (id, label, v, unit) => `<div class="row"><div class="grow">${label}</div><input class="field" id="${id}" inputmode="decimal" value="${v}"><span class="muted" style="width:34px">${unit}</span></div>`;
+    openModal(`<div class="bar"><button data-act="close">Abbrechen</button><b>Lauf mit Timer</b><span style="width:70px"></span></div>
+      <div class="foot" style="margin-top:0">Vorausgefüllt mit deiner Stufe „${esc(st.t)}“. Du kannst alles ändern.</div>
+      <div class="card">${f('rt_warm', 'Einlaufen', 5, 'Min.')}${f('rt_n', 'Runden', st.iv ? st.iv[0] : 1, '×')}${f('rt_run', 'Laufen pro Runde', st.iv ? st.iv[1] : st.run, 'Min.')}${f('rt_walk', 'Gehpause zwischen Runden', st.iv ? 1 : 0, 'Min.')}${f('rt_cool', 'Auslaufen', 5, 'Min.')}</div>
+      <div class="foot">Der Timer piept bei jedem Wechsel. Lass die App dabei offen, der Bildschirm bleibt an.</div>
+      <div style="margin-top:12px"><button class="btn" data-act="runGo">▶ Start</button></div>`);
+  },
+  runGo() {
+    const g = id => { const v = parseNum($('#' + id).value); return v == null || v < 0 ? 0 : Math.min(v, 180); };
+    const warm = g('rt_warm'), n = Math.max(1, Math.round(g('rt_n')) || 1), run = g('rt_run'), walk = g('rt_walk'), cool = g('rt_cool');
+    if (!run) return toast('Bitte eine Laufzeit eingeben');
+    const q = [];
+    if (warm) q.push({ sec: Math.round(warm * 60), label: 'Einlaufen (zügig gehen)' });
+    for (let i = 1; i <= n; i++) { q.push({ sec: Math.round(run * 60), label: n > 1 ? `Laufen ${i}/${n}` : 'Laufen am Stück' }); if (i < n && walk) q.push({ sec: Math.round(walk * 60), label: 'Gehpause' }); }
+    if (cool) q.push({ sec: Math.round(cool * 60), label: 'Auslaufen (gehen)' });
+    closeModal(); timerQueue(q); timerBig = true; updTimer(); syncWakeLock();
+  },
   tBig() { timerBig = true; updTimer(); },
   tSmall() { timerBig = false; updTimer(); },
   tPause() { timerPause(); },
