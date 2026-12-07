@@ -46,12 +46,12 @@ const EMO_NEG = ['Traurigkeit', 'Angst', 'Anspannung', 'Ärger', 'Scham', 'Schul
 const ACTS = ['Bewegung', 'Draußen', 'Freunde/Familie', 'Arbeit/Ausbildung', 'Hobby', 'Entspannung', 'Haushalt', 'Gutes Essen', 'Therapie', 'Viel Bildschirm', 'Alkohol'];
 // Übung: n Name, d Anleitung, hold Sekunden halten (0 = Wiederholungen), sides 1|2, sets, reps (Text), rest Pause zw. Sätzen
 const STRETCH = [
-  { n: 'Wade', d: 'Hände an die Wand, hinteres Bein gestreckt, Ferse bleibt am Boden.', hold: 30, sides: 2, sets: 2 },
-  { n: 'Oberschenkel vorne', d: 'Im Stehen den Fuß zum Po ziehen. Knie zeigt nach unten, Hüfte leicht nach vorne.', hold: 30, sides: 2, sets: 2 },
-  { n: 'Oberschenkel hinten', d: 'Ferse auf eine Stufe oder Bank, Bein gestreckt, mit geradem Rücken nach vorne neigen.', hold: 30, sides: 2, sets: 2 },
-  { n: 'Hüftbeuger', d: 'Tiefer Ausfallschritt, hinteres Knie am Boden, Becken sanft nach vorne schieben.', hold: 30, sides: 2, sets: 2 },
-  { n: 'Gesäß', d: 'Auf dem Rücken liegen, Knöchel aufs andere Knie legen und das Bein zur Brust ziehen.', hold: 30, sides: 2, sets: 2 },
-  { n: 'Oberschenkel außen', d: 'Im Stehen die Beine überkreuzen, Hüfte zur Seite schieben, Arm über den Kopf.', hold: 30, sides: 2, sets: 1 },
+  { n: 'Wade', d: 'Hände an die Wand, hinteres Bein gestreckt, Ferse bleibt am Boden.', hold: 45, sides: 2, sets: 2 },
+  { n: 'Oberschenkel vorne', d: 'Im Stehen den Fuß zum Po ziehen. Knie zeigt nach unten, Hüfte leicht nach vorne.', hold: 45, sides: 2, sets: 2 },
+  { n: 'Oberschenkel hinten', d: 'Ferse auf eine Stufe oder Bank, Bein gestreckt, mit geradem Rücken nach vorne neigen.', hold: 45, sides: 2, sets: 2 },
+  { n: 'Hüftbeuger', d: 'Tiefer Ausfallschritt, hinteres Knie am Boden, Becken sanft nach vorne schieben.', hold: 45, sides: 2, sets: 2 },
+  { n: 'Gesäß', d: 'Auf dem Rücken liegen, Knöchel aufs andere Knie legen und das Bein zur Brust ziehen.', hold: 45, sides: 2, sets: 2 },
+  { n: 'Oberschenkel außen', d: 'Im Stehen die Beine überkreuzen, Hüfte zur Seite schieben, Arm über den Kopf.', hold: 45, sides: 2, sets: 1 },
 ];
 const STABI = [
   { n: 'Muschel (Clamshell)', d: 'Seitlich liegen, Knie gebeugt, Füße zusammen. Oberes Knie öffnen, das Becken bleibt ruhig. Schwerer mit Miniband über den Knien.', sets: 3, reps: '15 je Seite', rest: 45 },
@@ -884,7 +884,7 @@ function vRun() {
   if (s.run >= 40) h += foot('Bei den langen Läufen gern auf 8,5–8,8 km/h runtergehen. Länger und lockerer bringt für die 10 km mehr als schneller.');
   const si = stabiInfo();
   h += sec('Knie-Stabi') + `<div class="card"><a class="tile" href="#stabi"><span class="badge b-green">🦵</span><div class="grow"><div class="ttl" style="color:var(--text)">Kräftigung gegen Läuferknie</div><div class="sub ${si.due ? 'orange' : 'green'}">${esc(si.text)} · ${si.week}× diese Woche (Ziel 2–3×)</div></div></a></div>`;
-  h += sec('Nach jedem Lauf: Dehnen') + `<details class="card"><summary class="row link" style="list-style:none"><span>🧘</span><div class="grow" style="color:var(--text)">6 Dehnübungen, ca. 6–8 Min.</div></summary>${stretchList()}</details>`;
+  h += sec('Nach jedem Lauf: Dehnen') + `<details class="card"><summary class="row link" style="list-style:none"><span>🧘</span><div class="grow" style="color:var(--text)">6 Dehnübungen, ca. ${stretchMin()} Min.</div></summary>${stretchList()}</details>`;
   h += sec('Dein Weg zu 10 km') + `<div class="card">` + STAGES.map((x, i) => `<div class="stage ${i < st ? 'done' : i === st ? 'cur' : ''}"><span class="dot">${i < st ? '✓' : i + 1}</span><div class="grow">${x.t}</div>${x.goal ? `<span class="sub">${x.goal}</span>` : `<span class="sub">${fmt(runKm(x.run))} km</span>`}</div>`).join('') + `</div>`;
   h += foot('So steigert die App: Lief es leicht oder passend und das Knie war ruhig, geht es eine Stufe weiter. War es zu schwer oder hat das Knie gezwickt, wiederholst du die Stufe. Bei Schmerzen geht es eine Stufe zurück und du machst 2 Tage Pause. Immer ein Ruhetag zwischen zwei Läufen, und jede 3. bis 4. Woche ruhig etwas lockerer. Verpasste Tage sind egal: Du machst einfach mit der nächsten Stufe weiter.');
   if (runs.length) {
@@ -1156,7 +1156,7 @@ function vSettings() {
       <div class="row"><button data-act="export">Verschlüsselte Sicherung als Datei</button></div>
       <div class="row"><button data-act="import">Sicherung aus Datei laden</button><input type="file" id="importFile" accept="application/json,.json" hidden></div>
       <div class="row"><button class="red" data-act="wipe">Alle Daten auf diesem Gerät löschen</button></div></div>` +
-    `<div class="foot" style="text-align:center;margin-top:24px">FitTrack Web · Version 4.0</div>`;
+    `<div class="foot" style="text-align:center;margin-top:24px">FitTrack Web · Version 4.1</div>`;
 }
 
 // ---------- Modals ----------
@@ -1263,6 +1263,7 @@ function openFinish(wid) {
     <button class="btn" data-act="saveWorkout">Training speichern</button>
     <button class="btn danger" data-act="discardWorkout">Training verwerfen</button><button class="btn grey" data-act="close">Abbrechen</button></div>`);
 }
+const stretchMin = () => Math.round(STRETCH.reduce((a, x) => a + exQueue(x).reduce((b, q) => b + q.sec, 0) + 10, 0) / 60);
 function stretchList() {
   return STRETCH.map((x, i) => `<div class="row" style="align-items:flex-start"><div class="grow"><b>${esc(x.n)}</b><div class="sub">${esc(x.d)}</div><div class="sub num" style="margin-top:4px">${exDose(x)}</div></div><button class="pill tbtn" data-act="exTimer" data-l="stretch" data-i="${i}">▶ Timer</button></div>`).join('') +
     `<div class="row"><button class="btn grey" data-act="exAll" data-l="stretch">▶ Alle Dehnübungen nacheinander (${Math.round(STRETCH.reduce((a, x) => a + exQueue(x).reduce((b, q) => b + q.sec, 0) + 10, 0) / 60)} Min.)</button></div>`;
@@ -1270,7 +1271,7 @@ function stretchList() {
 function openStretch(rid) {
   modalState = { type: 'stretch', rid };
   openModal(`<div class="bar"><button data-act="close">Später</button><b>Jetzt dehnen</b><span style="width:60px"></span></div>
-    <div class="foot" style="margin-top:0">Direkt nach dem Auslaufen, ca. 6–8 Minuten. Sanft dehnen, nicht wippen, es darf ziehen, aber nicht wehtun.</div>
+    <div class="foot" style="margin-top:0">Direkt nach dem Auslaufen, ca. ${stretchMin()} Minuten, jede Dehnung 45 Sekunden halten. Sanft dehnen, nicht wippen, es darf ziehen, aber nicht wehtun.</div>
     <div class="card">${stretchList()}</div>
     <div style="margin-top:16px"><button class="btn" data-act="stretchDone">Fertig gedehnt ✓</button></div>`);
 }
